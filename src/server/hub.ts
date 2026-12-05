@@ -7,6 +7,12 @@ type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer
 
 export class BoardHub {
   readonly layout = new FrameLayout();
+
+  /** Start a fresh board (new lesson). */
+  reset(): void {
+    this.layout.clear();
+    this.history = [];
+  }
   private send: ((m: ServerMsg) => void) | null = null;
   private pending = new Map<string, Pending>();
   private timeoutMs: number;

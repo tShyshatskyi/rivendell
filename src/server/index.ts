@@ -1,0 +1,170 @@
+// Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
+import http from "node:http";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { AgentStatus, ChatEvent, ClientMsg, ServerMsg } from "../shared/protocol";
+import { BoardHub } from "./hub";
+import { handleMcp } from "./mcp/http";
+import { AgentSession, claudeAgentConfig } from "./agent/session";
+import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
+import { ensureCourse, slugify } from "./library";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+  ".json": "application/json",
+};
+
+export type ServerOptions = { port?: number; dev?: boolean; startAgent?: boolean };
+
+export async function startServer(opts: ServerOptions = {}): Promise<{ url: string; close(): Promise<void> }> {
+  const hub = new BoardHub();
+  let browser: WebSocket | null = null;
+  let agent: AgentSession | null = null;
+  let status: { agent: AgentStatus; detail?: string } = { agent: "idle" };
+  let topic: string | undefined;
+  let chatLog: ChatEvent[] = [];
+  let url = "";
+
+  const send = (m: ServerMsg) => {
+    if (browser && browser.readyState === browser.OPEN) browser.send(JSON.stringify(m));
+  };
+  const pushChat = (e: ChatEvent) => {
+    chatLog.push(e);
+    send({ t: "chat", event: e });
+  };
+  const setStatus = (agentStatus: AgentStatus, detail?: string) => {
+    status = { agent: agentStatus, detail };
+    send({ t: "status", ...status, topic });
+  };
+
+  async function startLesson(newTopic: string) {
+    agent?.stop();
+    topic = newTopic;
+    chatLog = [];
+    hub.reset();
+    send({ t: "reset" });
+    if (opts.startAgent === false) return;
+    const cwd = ensureCourse(slugify(newTopic), newTopic);
+    const a = new AgentSession(claudeAgentConfig(), { cwd, mcpUrl: `${url}/mcp`, systemPrompt: loadSystemPrompt() });
+    agent = a;
+    a.on("chat", (e: ChatEvent) => agent === a && pushChat(e));
+    a.on("status", (s: AgentStatus, d?: string) => agent === a && setStatus(s, d));
+    a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
+    try {
+      await a.start();
+      await a.send(startPrompt(newTopic));
+    } catch {
+      /* status + chat error already emitted */
+    }
+  }
+
+  function onClient(m: ClientMsg) {
+    switch (m.t) {
+      case "board_ack":
+      case "snapshot":
+        hub.receive(m);
+        return;
+      case "start":
+        if (m.topic.trim()) void startLesson(m.topic.trim());
+        return;
+      case "restart":
+        if (topic) void startLesson(topic);
+        return;
+      case "cancel":
+        void agent?.cancel();
+        return;
+      case "user":
+        if (!m.text.trim()) return;
+        pushChat({ kind: "user", text: m.text });
+        if (agent) void agent.send(m.text);
+        else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
+        return;
+      case "action": {
+        const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence });
+        const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
+        pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
+        if (agent) void agent.send(prompt);
+        return;
+      }
+    }
+  }
+
+  let vite: import("vite").ViteDevServer | null = null;
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url ?? "/", "http://localhost");
+    if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
+    if (vite) return vite.middlewares(req, res);
+    // production: static files from dist/
+    const dist = path.join(ROOT, "dist");
+    let file = path.join(dist, decodeURIComponent(u.pathname));
+    if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) file = path.join(dist, "index.html");
+    if (!existsSync(file)) {
+      res.writeHead(503, { "content-type": "text/plain" }).end("Rivendell UI is not built. Run `npm run build` or `npm run dev`.");
+      return;
+    }
+    res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" });
+    createReadStream(file).pipe(res);
+  });
+
+  const wss = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (req, socket, head) => {
+    const u = new URL(req.url ?? "/", "http://localhost");
+    if (u.pathname !== "/ws") return; // Vite HMR handles its own upgrades
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
+  });
+  wss.on("connection", (ws: WebSocket) => {
+    browser?.close();
+    browser = ws;
+    const detach = hub.attach(send);
+    ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
+    const replay = hub.replay();
+    if (replay.length) ws.send(JSON.stringify({ t: "board", reqId: "replay", ops: replay } satisfies ServerMsg));
+    for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
+    ws.on("message", (data) => {
+      let m: ClientMsg;
+      try {
+        m = JSON.parse(data.toString());
+      } catch {
+        return;
+      }
+      try {
+        onClient(m);
+      } catch (e) {
+        pushChat({ kind: "error", text: `Server error: ${(e as Error).message}` });
+      }
+    });
+    ws.on("close", () => {
+      if (browser === ws) {
+        browser = null;
+        detach();
+      }
+    });
+  });
+
+  if (opts.dev) {
+    const { createServer } = await import("vite");
+    vite = await createServer({ root: ROOT, server: { middlewareMode: true, hmr: { server } }, appType: "spa" });
+  }
+
+  await new Promise<void>((resolve) => server.listen(opts.port ?? 4646, "127.0.0.1", resolve));
+  const addr = server.address();
+  url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : opts.port}`;
+
+  return {
+    url,
+    async close() {
+      agent?.stop();
+      wss.clients.forEach((c) => c.terminate());
+      await vite?.close();
+      await new Promise<void>((r) => server.close(() => r()));
+    },
+  };
+}

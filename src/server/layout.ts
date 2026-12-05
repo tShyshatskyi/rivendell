@@ -79,6 +79,11 @@ export class FrameLayout {
     f.rowH = 0;
   }
 
+  clear(): void {
+    this.frames = [];
+    this.nextX = 0;
+  }
+
   get(frameId: string): Frame | undefined {
     return this.frames.find((f) => f.id === frameId);
   }

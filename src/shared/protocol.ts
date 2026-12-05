@@ -24,11 +24,14 @@ export type ServerMsg =
   | { t: "board"; reqId: string; ops: BoardOp[] }
   | { t: "snapshot_req"; reqId: string; frameId: string }
   | { t: "chat"; event: ChatEvent }
-  | { t: "status"; agent: AgentStatus; detail?: string };
+  | { t: "status"; agent: AgentStatus; detail?: string; topic?: string }
+  | { t: "reset" };
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }
   | { t: "snapshot"; reqId: string; pngBase64?: string; error?: string }
   | { t: "user"; text: string }
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4 }
-  | { t: "start"; topic: string };
+  | { t: "start"; topic: string }
+  | { t: "restart" }
+  | { t: "cancel" };
