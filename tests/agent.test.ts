@@ -1,0 +1,113 @@
+import { describe, it, expect } from "vitest";
+import { mkdtempSync, existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { decidePermission } from "../src/server/agent/permissions";
+import { toChatEvents } from "../src/server/agent/events";
+import { AgentSession } from "../src/server/agent/session";
+import { buildActionPrompt, loadSystemPrompt, startPrompt } from "../src/server/tutor/messages";
+import { ensureCourse, slugify } from "../src/server/library";
+
+describe("decidePermission", () => {
+  it.each([
+    ["mcp__rivendell__board_plot", "allow"],
+    ["mcp__rivendell__board_snapshot", "allow"],
+    ["Read", "allow"],
+    ["Glob", "allow"],
+    ["Grep", "allow"],
+    ["Bash", "deny"],
+    ["Write", "deny"],
+    ["mcp__other__x", "deny"],
+  ])("%s → %s", (tool, expected) => {
+    expect(decidePermission(tool)).toBe(expected);
+  });
+});
+
+describe("decidePermission with paths", () => {
+  const roots = [path.resolve("/lib/courses/macro"), path.resolve("/kse/Macro")];
+  it("allows reading inside the lesson folders", () => {
+    expect(decidePermission("Read", { file_path: path.resolve("/kse/Macro/Week 3/L5.pdf") }, roots)).toBe("allow");
+    expect(decidePermission("Glob", { path: path.resolve("/lib/courses/macro") }, roots)).toBe("allow");
+    expect(decidePermission("Grep", { pattern: "IS" }, roots)).toBe("allow"); // no path = cwd
+  });
+  it("denies reading anywhere else", () => {
+    expect(decidePermission("Read", { file_path: path.resolve("/Users/me/.ssh/id_rsa") }, roots)).toBe("deny");
+    expect(decidePermission("Read", { file_path: path.resolve("/kse/Macro/../Other/x.pdf") }, roots)).toBe("deny");
+    expect(decidePermission("Read", {}, roots)).toBe("deny");
+  });
+});
+
+describe("toChatEvents", () => {
+  it("maps text chunks to agent_text with the turn id", () => {
+    const ev = toChatEvents({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Hi" } } as never, "t1");
+    expect(ev).toEqual([{ kind: "agent_text", id: "t1", text: "Hi" }]);
+  });
+  it("maps tool calls and strips the MCP prefix", () => {
+    const ev = toChatEvents(
+      { sessionUpdate: "tool_call", toolCallId: "c1", title: "mcp__rivendell__board_plot", status: "pending" } as never,
+      "t1",
+    );
+    expect(ev).toEqual([{ kind: "tool", id: "c1", title: "board_plot", status: "pending" }]);
+  });
+  it("maps tool updates without a title", () => {
+    const ev = toChatEvents({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed" } as never, "t1");
+    expect(ev).toEqual([{ kind: "tool", id: "c1", title: "", status: "completed" }]);
+  });
+  it("ignores thoughts and other updates", () => {
+    expect(toChatEvents({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "x" } } as never, "t1")).toEqual([]);
+    expect(toChatEvents({ sessionUpdate: "usage_update" } as never, "t1")).toEqual([]);
+  });
+});
+
+describe("buildActionPrompt", () => {
+  it("builds the check prompt", () => {
+    expect(buildActionPrompt("check", { frameId: "f2", confidence: 3 })).toBe(
+      "[CHECK frame=f2 confidence=3/4] I finished. Take a board_snapshot of my task frame and check it.",
+    );
+  });
+  it("builds the other prompts", () => {
+    expect(buildActionPrompt("hint", {})).toBe("[HINT] Give me the next hint (one rung up the hint ladder).");
+    expect(buildActionPrompt("rephrase", {})).toBe("[REPHRASE] I didn't get it. Explain the same idea differently, more visually.");
+    expect(buildActionPrompt("disagree", {})).toBe("[DISAGREE] I think your grading is wrong. Re-check carefully against the reference solution.");
+    expect(buildActionPrompt("next", {})).toBe("[NEXT] Move on to the next step of the lesson.");
+  });
+  it("system prompt covers the core rules", () => {
+    const p = loadSystemPrompt();
+    for (const s of ["[CHECK", "[HINT]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
+  });
+  it("start prompt mentions the linked course", () => {
+    expect(startPrompt("IS-LM", "ECON202 Macro")).toContain('course "ECON202 Macro"');
+    expect(startPrompt("IS-LM", "ECON202 Macro")).toContain("materials_list");
+    expect(startPrompt("IS-LM")).not.toContain("materials_list");
+  });
+});
+
+describe("library", () => {
+  it("slugifies topics", () => {
+    expect(slugify("Macro: AD-AS & shifts!")).toBe("macro-ad-as-shifts");
+    expect(slugify("Макро")).toMatch(/^[a-z0-9-]+$/);
+  });
+  it("creates a course folder with agent instructions", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "rivendell-"));
+    process.env.RIVENDELL_HOME = root;
+    const dir = ensureCourse("macro", "Macro");
+    expect(dir).toBe(path.join(root, "courses", "macro"));
+    for (const f of ["AGENTS.md", "GEMINI.md"]) expect(existsSync(path.join(dir, f))).toBe(true);
+    expect(existsSync(path.join(dir, "CLAUDE.md"))).toBe(false); // Claude gets the prompt via _meta.systemPrompt
+    expect(readFileSync(path.join(dir, "AGENTS.md"), "utf8")).toContain("[CHECK");
+  });
+});
+
+describe("AgentSession", () => {
+  it("reports an error when the agent cannot start", async () => {
+    const s = new AgentSession(
+      { id: "claude", command: path.join(tmpdir(), "definitely-not-here.exe"), args: [] },
+      { cwd: tmpdir(), mcpUrl: "http://127.0.0.1:1/mcp", systemPrompt: "x" },
+    );
+    const statuses: string[] = [];
+    s.on("status", (st: string) => statuses.push(st));
+    await expect(s.start()).rejects.toThrow();
+    expect(statuses).toContain("error");
+    s.stop();
+  });
+});

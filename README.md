@@ -1,0 +1,39 @@
+# Rivendell
+
+A visual AI tutor on a whiteboard. Your own coding agent (Claude Code for now) teaches you in short loops: it explains with graphs, diagrams and formulas on the board, you solve tasks by hand with a pen, press **Check**, and it reads your handwriting and marks your work.
+
+## Requirements
+- Node.js 20+
+- Claude Code installed and logged in (`claude` works in a terminal). Usage counts against your own Claude plan.
+
+## Run
+```
+npm install
+npm run build
+npm start          # opens http://127.0.0.1:4646
+```
+Dev mode with hot reload: `npm run dev`. Tests: `npm test`.
+
+Lessons are stored in `~/Rivendell` (override with `RIVENDELL_HOME`).
+
+### Course materials (slides)
+Pick a course in the dropdown next to the topic to let the tutor use its lecture slides and seminar answer keys.
+Courses are the folders of the materials root: `RIVENDELL_MATERIALS`, or by default the root of the
+`kse-moodle-sync` skill (`~/.kse-moodle-sync.json`). The tutor reads PDFs itself (no extra tools needed),
+shows lecture slides on the board, and uses `*_answers.pdf` only as reference solutions (never shown).
+
+## Live check
+`npx tsx scripts/e2e-lesson.ts --course "<course folder>"` runs a real lesson in headless Chrome
+(set `CHROME_PATH` if Chrome is elsewhere) and saves screenshots and a timing log to `.superpowers/e2e/`.
+
+## Phase 1 findings (2026-12-06, Claude Code via ACP, KSE Macro course linked)
+- The whole loop works: the tutor reads the lecture slides, teaches with a diagram and a graph, opens a task,
+  reads the student's board from a snapshot, replies with a verdict (◐ Partly correct) and a precise
+  per-item diagnosis, and writes colour-coded feedback in a frame under the task.
+- Timings: first reply 21–35 s (agent start + reading materials), an explanation turn 34–39 s,
+  Check → first feedback text 5–13 s. The explanation turn is the slow part: phase 2 (prepare the next
+  step while the student works, fill waits with flashcards) targets it.
+- Claude's built-in Read cannot open PDFs on Windows (needs `pdftoppm`), so the tutor uses our
+  `materials_read` (pdf.js) instead.
+- `ENABLE_TOOL_SEARCH=false` is set for the agent; the board tools are called directly without an extra
+  tool-search step in the observed runs.

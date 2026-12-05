@@ -1,0 +1,211 @@
+// Chat with the tutor plus the lesson controls.
+import { useEffect, useRef, useState } from "react";
+import type { AgentStatus, ChatEvent, LessonAction } from "../../shared/protocol";
+
+export type ChatItem =
+  | { kind: "agent"; id: string; text: string }
+  | { kind: "user"; text: string }
+  | { kind: "tool"; id: string; title: string; status: string }
+  | { kind: "error"; text: string };
+
+/** Fold a stream of chat events into display items (text chunks append, tool updates replace). */
+export function reduceChat(items: ChatItem[], e: ChatEvent): ChatItem[] {
+  switch (e.kind) {
+    case "agent_text": {
+      const last = items[items.length - 1];
+      if (last?.kind === "agent" && last.id === e.id) return [...items.slice(0, -1), { ...last, text: last.text + e.text }];
+      return [...items, { kind: "agent", id: e.id, text: e.text }];
+    }
+    case "tool": {
+      const i = items.findIndex((it) => it.kind === "tool" && it.id === e.id);
+      if (i >= 0) {
+        const old = items[i] as Extract<ChatItem, { kind: "tool" }>;
+        const next = [...items];
+        next[i] = { ...old, title: e.title || old.title, status: e.status || old.status };
+        return next;
+      }
+      return [...items, { kind: "tool", id: e.id, title: e.title, status: e.status }];
+    }
+    case "user":
+      return [...items, { kind: "user", text: e.text }];
+    case "error":
+      return [...items, { kind: "error", text: e.text }];
+  }
+}
+
+const TOOL_LABEL: Record<string, string> = {
+  board_new_frame: "opening a frame",
+  board_text: "writing",
+  board_plot: "drawing a graph",
+  board_math: "writing a formula",
+  board_shapes: "drawing a diagram",
+  board_mermaid: "drawing a diagram",
+  board_snapshot: "looking at your work",
+  board_annotate: "marking your work",
+  board_clear: "clearing",
+  board_slide: "showing a slide",
+  materials_list: "looking through course materials",
+  materials_read: "reading the slides",
+  Read: "reading course materials",
+};
+
+function toolLabel(title: string): string {
+  const key = title.split(" ")[0];
+  return TOOL_LABEL[key] ?? (title || "working");
+}
+
+/** Minimal formatting: **bold**, `code`, line breaks. */
+function Rich({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : p.startsWith("`") ? <code key={i}>{p.slice(1, -1)}</code> : <span key={i}>{p}</span>,
+      )}
+    </>
+  );
+}
+
+const CONFIDENCE = [
+  { n: 1, label: "Guessing" },
+  { n: 2, label: "Unsure" },
+  { n: 3, label: "Fairly sure" },
+  { n: 4, label: "Certain" },
+] as const;
+
+export function Chat(props: {
+  items: ChatItem[];
+  status: AgentStatus;
+  hasTask: boolean;
+  onSend(text: string): void;
+  onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4): void;
+  onStop(): void;
+}) {
+  const [text, setText] = useState("");
+  const [askConfidence, setAskConfidence] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const busy = props.status === "busy" || props.status === "starting";
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [props.items]);
+
+  // group consecutive tool calls into one line
+  type Row = Exclude<ChatItem, { kind: "tool" }> | { kind: "tools"; tools: Extract<ChatItem, { kind: "tool" }>[] };
+  const visible: Row[] = [];
+  for (const it of props.items) {
+    const last = visible[visible.length - 1];
+    if (it.kind === "tool") {
+      if (last?.kind === "tools") last.tools.push(it);
+      else visible.push({ kind: "tools", tools: [it] });
+    } else visible.push(it);
+  }
+
+  return (
+    <div className="chat">
+      <div className="chat-list" ref={listRef}>
+        {props.items.length === 0 && (
+          <div className="chat-empty">
+            Type what you want to learn at the top: a topic, a lecture, a chapter. The tutor teaches on the board in short steps; you answer by
+            writing on the board with your pen.
+          </div>
+        )}
+        {visible.map((it, i) =>
+          it.kind === "agent" ? (
+            <div key={i} className="msg agent">
+              <Rich text={it.text} />
+            </div>
+          ) : it.kind === "user" ? (
+            <div key={i} className="msg user">
+              {it.text}
+            </div>
+          ) : it.kind === "tools" ? (
+            <div key={i} className="tool">
+              {it.tools.map((t, j) => (
+                <span key={t.id} className={t.status === "failed" ? "failed" : ""}>
+                  {j > 0 && " · "}
+                  {toolLabel(t.title)}
+                  {t.status === "failed" ? " (failed)" : t.status === "completed" ? "" : "…"}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div key={i} className="msg error">
+              {it.text}
+            </div>
+          ),
+        )}
+        {busy && <div className="thinking">Tutor is thinking…</div>}
+      </div>
+
+      {askConfidence ? (
+        <div className="actions confidence">
+          <span>How sure are you?</span>
+          {CONFIDENCE.map((c) => (
+            <button
+              key={c.n}
+              onClick={() => {
+                setAskConfidence(false);
+                props.onAction("check", c.n);
+              }}
+            >
+              {c.label}
+            </button>
+          ))}
+          <button className="ghost" onClick={() => setAskConfidence(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="actions">
+          <button className="primary" disabled={!props.hasTask || busy} onClick={() => setAskConfidence(true)} title="Ask the tutor to check your work on the board">
+            Check
+          </button>
+          <button disabled={busy} onClick={() => props.onAction("hint")}>
+            Hint
+          </button>
+          <button disabled={busy} onClick={() => props.onAction("rephrase")}>
+            Explain differently
+          </button>
+          <button disabled={busy} onClick={() => props.onAction("disagree")}>
+            I disagree
+          </button>
+          <button disabled={busy} onClick={() => props.onAction("next")}>
+            Next
+          </button>
+          {busy && (
+            <button className="ghost" onClick={props.onStop}>
+              Stop
+            </button>
+          )}
+        </div>
+      )}
+
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          props.onSend(text);
+          setText("");
+        }}
+      >
+        <textarea
+          value={text}
+          placeholder="Ask or answer in English or Ukrainian…"
+          rows={2}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              (e.currentTarget.form as HTMLFormElement).requestSubmit();
+            }
+          }}
+        />
+        <button type="submit" className="primary">
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,82 @@
+import { describe, it, expect } from "vitest";
+import { applyOps, elementsInFrame, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
+
+// Fake converter: copies skeletons into element-like objects.
+const deps: ApplyDeps = {
+  convert: (sk) => sk.map((s, i) => ({ id: (s as { id?: string }).id ?? `el${i}-${Math.random()}`, type: "?", x: 0, y: 0, isDeleted: false, width: 0, height: 0, ...(s as object) })),
+  mermaid: async (code) => {
+    if (code.includes("BROKEN")) throw new Error("Mermaid parse error");
+    return { elements: [{ id: "m1", type: "rectangle", x: 0, y: 0, width: 100, height: 50, isDeleted: false }], files: {} };
+  },
+  svgToDataUrl: (svg) => "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
+  pdfPage: async (url, page) => {
+    if (page > 10) throw new Error(`Page ${page} does not exist`);
+    return { dataURL: `data:image/png;base64,${url}#${page}`, width: 2000, height: 1000 };
+  },
+};
+const empty: Scene = { elements: [], files: {} };
+const frameOp = { op: "frame" as const, id: "f1", kind: "explain" as const, title: "AD-AS", x: 0, y: 0, w: 1400, h: 900 };
+
+describe("applyOps", () => {
+  it("adds a frame element with our id and name", async () => {
+    const s = await applyOps(empty, [frameOp], deps);
+    expect(s.elements).toHaveLength(1);
+    expect(s.elements[0]).toMatchObject({ id: "f1", type: "frame", name: "AD-AS", width: 1400, height: 900 });
+  });
+
+  it("resizes an existing frame instead of duplicating it", async () => {
+    const s1 = await applyOps(empty, [frameOp], deps);
+    const s2 = await applyOps(s1, [{ ...frameOp, h: 1200 }], deps);
+    expect(s2.elements.filter((e) => e.id === "f1")).toHaveLength(1);
+    expect(s2.elements[0].height).toBe(1200);
+  });
+
+  it("adds an image file and element inside the frame", async () => {
+    const s = await applyOps(empty, [frameOp, { op: "image", frameId: "f1", id: "img1", svg: "<svg/>", x: 40, y: 40, w: 640, h: 420 }], deps);
+    expect(Object.keys(s.files)).toEqual(["img1"]);
+    expect(s.files.img1.mimeType).toBe("image/svg+xml");
+    const img = s.elements.find((e) => e.type === "image");
+    expect(img).toMatchObject({ fileId: "img1", frameId: "f1", width: 640, height: 420 });
+  });
+
+  it("offsets mermaid elements to the target position", async () => {
+    const s = await applyOps(empty, [frameOp, { op: "mermaid", frameId: "f1", code: "graph LR; A-->B", x: 40, y: 300 }], deps);
+    const m = s.elements.find((e) => e.type === "rectangle");
+    expect(m).toMatchObject({ x: 40, y: 300, frameId: "f1" });
+  });
+
+  it("renders a pdf page as a png image scaled to the target width", async () => {
+    const s = await applyOps(empty, [frameOp, { op: "pdf", frameId: "f1", id: "p1", url: "/materials/L5.pdf", page: 3, x: 40, y: 40, w: 1100, h: 620 }], deps);
+    expect(s.files.p1).toMatchObject({ mimeType: "image/png" });
+    const img = s.elements.find((e) => e.type === "image");
+    expect(img).toMatchObject({ fileId: "p1", frameId: "f1", width: 1100, height: 550 }); // aspect 2:1 kept
+  });
+
+  it("propagates pdf failures", async () => {
+    await expect(
+      applyOps(empty, [frameOp, { op: "pdf", frameId: "f1", id: "p2", url: "/x.pdf", page: 99, x: 0, y: 0, w: 1100, h: 620 }], deps),
+    ).rejects.toThrow("Page 99 does not exist");
+  });
+
+  it("propagates mermaid failures", async () => {
+    await expect(applyOps(empty, [frameOp, { op: "mermaid", frameId: "f1", code: "BROKEN", x: 0, y: 0 }], deps)).rejects.toThrow("Mermaid parse error");
+  });
+
+  it("clear deletes the frame's children but keeps the frame", async () => {
+    const s1 = await applyOps(empty, [frameOp, { op: "elements", frameId: "f1", skeleton: [{ type: "text", x: 40, y: 40, text: "hi" }] }], deps);
+    const s2 = await applyOps(s1, [{ op: "clear", frameId: "f1" }], deps);
+    expect(s2.elements.filter((e) => !e.isDeleted).map((e) => e.type)).toEqual(["frame"]);
+  });
+});
+
+describe("elementsInFrame", () => {
+  const frame = { id: "f1", type: "frame", x: 0, y: 0, width: 1000, height: 800, isDeleted: false };
+  it("includes overlapping strokes and excludes ones fully outside", () => {
+    const inside = { id: "a", type: "freedraw", x: 900, y: 700, width: 300, height: 200, isDeleted: false };
+    const outside = { id: "b", type: "freedraw", x: 1200, y: 0, width: 100, height: 100, isDeleted: false };
+    const child = { id: "c", type: "text", x: 5000, y: 5000, width: 10, height: 10, frameId: "f1", isDeleted: false };
+    const deleted = { id: "d", type: "freedraw", x: 10, y: 10, width: 10, height: 10, isDeleted: true };
+    const ids = elementsInFrame([frame, inside, outside, child, deleted], "f1").map((e) => e.id);
+    expect(ids.sort()).toEqual(["a", "c", "f1"]);
+  });
+});
