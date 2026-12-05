@@ -1,0 +1,71 @@
+// BoardHub: the bridge between MCP tools (agent side) and the browser that owns the board.
+import { randomUUID } from "node:crypto";
+import type { BoardOp, ClientMsg, ServerMsg } from "../shared/protocol";
+import { FrameLayout } from "./layout";
+
+type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
+
+export class BoardHub {
+  readonly layout = new FrameLayout();
+  private send: ((m: ServerMsg) => void) | null = null;
+  private pending = new Map<string, Pending>();
+  private timeoutMs: number;
+  /** Every op ever applied, so a reconnecting browser can rebuild the board. */
+  private history: BoardOp[] = [];
+
+  constructor(opts: { timeoutMs?: number } = {}) {
+    this.timeoutMs = opts.timeoutMs ?? 10000;
+  }
+
+  attach(send: (m: ServerMsg) => void): () => void {
+    this.send = send;
+    return () => {
+      if (this.send === send) this.send = null;
+    };
+  }
+
+  get connected(): boolean {
+    return this.send !== null;
+  }
+
+  /** Ops to replay into a freshly connected browser. */
+  replay(): BoardOp[] {
+    return [...this.history];
+  }
+
+  async apply(ops: BoardOp[]): Promise<void> {
+    await this.request((reqId) => ({ t: "board", reqId, ops }));
+    this.history.push(...ops);
+  }
+
+  async snapshot(frameId: string): Promise<string> {
+    return this.request((reqId) => ({ t: "snapshot_req", reqId, frameId }));
+  }
+
+  receive(m: ClientMsg): void {
+    if (m.t !== "board_ack" && m.t !== "snapshot") return;
+    const p = this.pending.get(m.reqId);
+    if (!p) return;
+    this.pending.delete(m.reqId);
+    clearTimeout(p.timer);
+    if (m.error) p.reject(new Error(m.error));
+    else if (m.t === "snapshot") {
+      if (m.pngBase64) p.resolve(m.pngBase64);
+      else p.reject(new Error("Snapshot was empty"));
+    } else p.resolve("");
+  }
+
+  private request(build: (reqId: string) => ServerMsg): Promise<string> {
+    const send = this.send;
+    if (!send) return Promise.reject(new Error("Board not open: the Rivendell window is not connected."));
+    const reqId = randomUUID();
+    return new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(reqId);
+        reject(new Error(`Board timed out after ${this.timeoutMs} ms`));
+      }, this.timeoutMs);
+      this.pending.set(reqId, { resolve, reject, timer });
+      send(build(reqId));
+    });
+  }
+}

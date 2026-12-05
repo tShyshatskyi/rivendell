@@ -1,0 +1,304 @@
+// MCP tools the tutor agent uses to teach on the board.
+// The agent describes WHAT to show; layout and rendering are ours.
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { BoardHub } from "../hub";
+import type { Frame } from "../layout";
+import type { BoardOp } from "../../shared/protocol";
+import { plotToSvg } from "../render/plot";
+import { texToSvg } from "../render/math";
+
+type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+type Result = { content: Content[]; isError?: boolean };
+
+const ok = (text: string): Result => ({ content: [{ type: "text", text }] });
+const fail = (e: unknown): Result => ({ isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] });
+
+async function guarded(fn: () => Promise<Result>): Promise<Result> {
+  try {
+    return await fn();
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const TEXT_SIZE = { s: 20, m: 28, l: 40 } as const;
+const COLORS = { red: "#e03131", green: "#2f9e44", orange: "#f08c00", blue: "#1971c2", black: "#1e1e1e" } as const;
+
+/** Wrap text to lines of at most `max` characters (keeps existing newlines). */
+export function wrap(text: string, max: number): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const words = line.split(/\s+/);
+      const out: string[] = [];
+      let cur = "";
+      for (const w of words) {
+        if (cur && (cur + " " + w).length > max) {
+          out.push(cur);
+          cur = w;
+        } else cur = cur ? cur + " " + w : w;
+      }
+      out.push(cur);
+      return out.join("\n");
+    })
+    .join("\n");
+}
+
+function textBox(text: string, fontSize: number, maxWidth: number) {
+  const charW = fontSize * 0.55;
+  const wrapped = wrap(text, Math.max(10, Math.floor(maxWidth / charW)));
+  const lines = wrapped.split("\n");
+  const w = Math.min(maxWidth, Math.max(...lines.map((l) => l.length)) * charW + 10);
+  const h = lines.length * fontSize * 1.3;
+  return { wrapped, w, h };
+}
+
+export function shapesToMermaid(
+  nodes: { id: string; label: string; shape?: "rect" | "ellipse" | "diamond" }[],
+  edges: { from: string; to: string; label?: string }[],
+  direction: "LR" | "TB" = "LR",
+): string {
+  const clean = (s: string) => s.replace(/["[\](){}|<>]/g, " ").trim();
+  const id = (s: string) => s.replace(/[^A-Za-z0-9_]/g, "_");
+  const lines = [`flowchart ${direction}`];
+  for (const n of nodes) {
+    const l = clean(n.label);
+    const shaped = n.shape === "ellipse" ? `(["${l}"])` : n.shape === "diamond" ? `{"${l}"}` : `["${l}"]`;
+    lines.push(`  ${id(n.id)}${shaped}`);
+  }
+  for (const e of edges) lines.push(e.label ? `  ${id(e.from)} -->|${clean(e.label)}| ${id(e.to)}` : `  ${id(e.from)} --> ${id(e.to)}`);
+  return lines.join("\n");
+}
+
+export function registerBoardTools(server: McpServer, hub: BoardHub): void {
+  const L = hub.layout;
+
+  /** Resolve the target frame; with nothing on the board yet, open an explain frame. */
+  async function target(frameId?: string): Promise<Frame> {
+    if (frameId) {
+      const f = L.get(frameId);
+      if (!f) throw new Error(`Unknown frame "${frameId}". Use board_new_frame first.`);
+      return f;
+    }
+    const latest = L.latest();
+    if (latest) return latest;
+    const f = L.newFrame("explain", "Explanation");
+    await hub.apply([frameOp(f), { op: "focus", frameId: f.id }]);
+    return f;
+  }
+
+  const frameOp = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
+
+  async function addImage(frame: Frame, svg: string, w: number, h: number) {
+    const pos = L.place(frame.id, w, h);
+    await hub.apply([{ op: "image", frameId: frame.id, id: randomUUID(), svg, x: pos.x, y: pos.y, w, h }]);
+  }
+
+  const frameIdArg = z.string().optional().describe("Target frame id; defaults to the most recent frame");
+
+  server.registerTool(
+    "board_new_frame",
+    {
+      description:
+        "Open a new frame on the board and move the student's view to it. kind=explain for teaching, kind=task for an exercise the student solves by hand inside the frame. Returns the frame id.",
+      inputSchema: { kind: z.enum(["explain", "task"]), title: z.string().describe("Short title shown on the frame") },
+    },
+    ({ kind, title }) =>
+      guarded(async () => {
+        const f = L.newFrame(kind, title);
+        await hub.apply([frameOp(f), { op: "focus", frameId: f.id }]);
+        return ok(`frame ${f.id} (${kind}) is open`);
+      }),
+  );
+
+  server.registerTool(
+    "board_text",
+    {
+      description: "Write text in a frame (headings, short explanations, task statements). Keep it short.",
+      inputSchema: {
+        frameId: frameIdArg,
+        text: z.string(),
+        size: z.enum(["s", "m", "l"]).optional().describe("s=small note, m=body (default), l=heading"),
+        color: z.enum(["black", "blue", "red", "green", "orange"]).optional(),
+      },
+    },
+    ({ frameId, text, size, color }) =>
+      guarded(async () => {
+        const f = await target(frameId);
+        const fontSize = TEXT_SIZE[size ?? "m"];
+        const box = textBox(text, fontSize, f.w - 80);
+        if (size === "l") L.newRow(f.id);
+        const pos = L.place(f.id, box.w, box.h);
+        if (size === "l") L.newRow(f.id);
+        await hub.apply([
+          {
+            op: "elements",
+            frameId: f.id,
+            skeleton: [{ type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize, strokeColor: COLORS[color ?? "black"] }],
+          },
+        ]);
+        return ok("text added");
+      }),
+  );
+
+  server.registerTool(
+    "board_shapes",
+    {
+      description:
+        "Draw a concept/causal diagram: boxes connected by labelled arrows. Layout is automatic. Use for chains of cause and effect and relationships between ideas.",
+      inputSchema: {
+        frameId: frameIdArg,
+        nodes: z.array(z.object({ id: z.string(), label: z.string(), shape: z.enum(["rect", "ellipse", "diamond"]).optional() })),
+        edges: z.array(z.object({ from: z.string(), to: z.string(), label: z.string().optional() })),
+        direction: z.enum(["LR", "TB"]).optional(),
+      },
+    },
+    ({ frameId, nodes, edges, direction }) =>
+      guarded(async () => {
+        const f = await target(frameId);
+        const code = shapesToMermaid(nodes, edges, direction);
+        L.newRow(f.id);
+        const pos = L.place(f.id, f.w - 80, 420);
+        await hub.apply([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
+        return ok("diagram drawn");
+      }),
+  );
+
+  server.registerTool(
+    "board_mermaid",
+    {
+      description: "Draw a Mermaid diagram (flowchart, sequence, class, state) as editable shapes. Prefer board_shapes for simple box-and-arrow diagrams.",
+      inputSchema: { frameId: frameIdArg, code: z.string() },
+    },
+    ({ frameId, code }) =>
+      guarded(async () => {
+        const f = await target(frameId);
+        L.newRow(f.id);
+        const pos = L.place(f.id, f.w - 80, 420);
+        await hub.apply([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
+        return ok("diagram drawn");
+      }),
+  );
+
+  const plotSpec = z.object({
+    xRange: z.tuple([z.number(), z.number()]),
+    yRange: z.tuple([z.number(), z.number()]),
+    xLabel: z.string().optional(),
+    yLabel: z.string().optional(),
+    title: z.string().optional(),
+    curves: z
+      .array(
+        z.object({
+          expr: z.string().describe("Function of x in mathjs syntax, e.g. '10 - 0.5*x', 'x^2', 'log(x)'"),
+          label: z.string().optional(),
+          color: z.string().optional(),
+          dashed: z.boolean().optional().describe("Use for 'before' curves when showing a shift"),
+          domain: z.tuple([z.number(), z.number()]).optional(),
+        }),
+      )
+      .optional(),
+    points: z.array(z.object({ x: z.number(), y: z.number(), label: z.string().optional(), guides: z.boolean().optional() })).optional(),
+    segments: z
+      .array(z.object({ from: z.tuple([z.number(), z.number()]), to: z.tuple([z.number(), z.number()]), label: z.string().optional(), dashed: z.boolean().optional() }))
+      .optional(),
+    shade: z
+      .array(z.object({ between: z.tuple([z.string(), z.string()]), from: z.number(), to: z.number(), color: z.string().optional(), label: z.string().optional() }))
+      .optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+  });
+
+  server.registerTool(
+    "board_plot",
+    {
+      description:
+        "Draw an exact graph: curves y=f(x), labelled points with dashed guides to the axes, segments, shaded areas between curves (e.g. surplus, deadweight loss). Use for every graph; never sketch graphs with shapes.",
+      inputSchema: { frameId: frameIdArg, spec: plotSpec },
+    },
+    ({ frameId, spec }) =>
+      guarded(async () => {
+        const { svg, width, height } = plotToSvg(spec);
+        const f = await target(frameId);
+        await addImage(f, svg, width, height);
+        return ok("plot drawn");
+      }),
+  );
+
+  server.registerTool(
+    "board_math",
+    {
+      description: "Render a LaTeX formula or derivation step on the board.",
+      inputSchema: { frameId: frameIdArg, latex: z.string(), display: z.boolean().optional() },
+    },
+    ({ frameId, latex, display }) =>
+      guarded(async () => {
+        const { svg, width, height } = texToSvg(latex, display ?? true);
+        const f = await target(frameId);
+        const scale = 1.6;
+        await addImage(f, svg, Math.round(width * scale), Math.round(height * scale));
+        return ok("formula drawn");
+      }),
+  );
+
+  server.registerTool(
+    "board_snapshot",
+    {
+      description:
+        "See a frame as an image: the student's handwriting and drawings plus anything already there. Use it to check the student's work. Defaults to the most recent task frame.",
+      inputSchema: { frameId: frameIdArg },
+    },
+    ({ frameId }) =>
+      guarded(async () => {
+        if (!hub.connected) throw new Error("Board not open: the Rivendell window is not connected.");
+        const f = frameId ? L.get(frameId) : (L.latest("task") ?? L.latest());
+        if (!f) throw new Error("There are no frames on the board yet.");
+        const png = await hub.snapshot(f.id);
+        return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+      }),
+  );
+
+  server.registerTool(
+    "board_annotate",
+    {
+      description:
+        "Give feedback on a task frame: short notes appear in a feedback frame right under it. Use red for errors, green for what is right, orange for hints.",
+      inputSchema: {
+        frameId: z.string().describe("The task frame being commented on"),
+        notes: z.array(z.object({ text: z.string(), color: z.enum(["red", "green", "orange", "blue", "black"]).optional() })),
+      },
+    },
+    ({ frameId, notes }) =>
+      guarded(async () => {
+        const task = L.get(frameId);
+        if (!task) throw new Error(`Unknown frame "${frameId}"`);
+        const isNew = !L.all().some((f) => f.kind === "feedback" && f.forTask === frameId);
+        const fb = L.feedbackFor(frameId);
+        const ops: BoardOp[] = isNew ? [frameOp(fb)] : [];
+        const skeleton = notes.map((n) => {
+          const box = textBox(n.text, 24, fb.w - 80);
+          L.newRow(fb.id);
+          const pos = L.place(fb.id, box.w, box.h);
+          return { type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize: 24, strokeColor: COLORS[n.color ?? "black"] };
+        });
+        ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId: fb.id });
+        await hub.apply(ops);
+        return ok(`feedback added under ${frameId}`);
+      }),
+  );
+
+  server.registerTool(
+    "board_clear",
+    {
+      description: "Remove everything inside a frame (keeps the frame).",
+      inputSchema: { frameId: z.string() },
+    },
+    ({ frameId }) =>
+      guarded(async () => {
+        L.reset(frameId);
+        await hub.apply([{ op: "clear", frameId }]);
+        return ok("frame cleared");
+      }),
+  );
+}
