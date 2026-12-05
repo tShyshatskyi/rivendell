@@ -72,8 +72,9 @@ export class AgentSession extends EventEmitter {
       this.conn = acp
         .client({ name: "rivendell" })
         .onRequest("session/request_permission", async ({ params }) => {
-          const name = params.toolCall?.title ?? "";
-          const decision = decidePermission(name.split(" ")[0]);
+          const meta = params.toolCall?._meta as { claudeCode?: { toolName?: string } } | undefined;
+          const name = meta?.claudeCode?.toolName ?? (params.toolCall?.title ?? "").split(" ")[0];
+          const decision = decidePermission(name);
           const wanted = decision === "allow" ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
           const opt = params.options.find((o) => wanted.includes(o.kind));
           if (!opt) return { outcome: { outcome: "cancelled" } };
@@ -125,6 +126,7 @@ export class AgentSession extends EventEmitter {
       for (;;) {
         const m = await this.session.nextUpdate();
         if (m.kind === "stop") break;
+        this.emit("update", m.update);
         for (const e of toChatEvents(m.update, turnId)) this.chat(e);
       }
       await done;

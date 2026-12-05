@@ -8,7 +8,9 @@ import type { Frame } from "../layout";
 import type { BoardOp } from "../../shared/protocol";
 import { plotToSvg } from "../render/plot";
 import { texToSvg } from "../render/math";
+import { readFile } from "node:fs/promises";
 import { classify, listMaterials, resolveMaterial } from "../materials";
+import { pdfText } from "../pdftext";
 
 export const SLIDE_W = 1100;
 export const SLIDE_H = 620;
@@ -318,7 +320,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "materials_list",
     {
       description:
-        "List the course materials (lecture slides, seminars, answer keys, syllabus, homework) with their kind. Read a PDF with the Read tool (use its pages parameter) to find the right slide, then show it with board_slide. Files of kind [answers] are reference solutions: use them to check work, never show them to the student.",
+        "List the course materials (lecture slides, seminars, answer keys, syllabus, homework) with their kind. Read them with materials_read to find the right slide, then show it with board_slide. Files of kind [answers] are reference solutions: use them to check work, never show them to the student.",
       inputSchema: { kind: z.enum(["lecture", "seminar", "answers", "syllabus", "homework", "practice", "notes", "other"]).optional() },
     },
     ({ kind }) =>
@@ -327,6 +329,30 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (!c) return ok("No course materials are linked to this lesson. Teach from your own knowledge.");
         const items = listMaterials(c.dir).filter((m) => !kind || m.kind === kind);
         return ok(`Course "${c.name}" (folder: ${c.dir})\n` + items.map((m) => `${m.path} [${m.kind}]`).join("\n"));
+      }),
+  );
+
+  server.registerTool(
+    "materials_read",
+    {
+      description:
+        "Read the text of course materials: PDF pages (lecture slides, seminars, answer keys) or .md notes. Use this instead of the Read tool for PDFs. Read a few pages at a time to find what you need.",
+      inputSchema: {
+        file: z.string().describe("Path exactly as given by materials_list"),
+        pages: z.string().optional().describe('PDF pages, e.g. "1-5" or "3,7-9" (max 15 per call). Default: from page 1'),
+      },
+    },
+    ({ file, pages }) =>
+      guarded(async () => {
+        const c = hub.course;
+        if (!c) throw new Error("No course materials are linked to this lesson.");
+        const full = resolveMaterial(c.dir, file);
+        if (file.toLowerCase().endsWith(".pdf")) {
+          const r = await pdfText(full, pages);
+          return ok(`${file} (${r.numPages} pages)\n\n${r.text}`);
+        }
+        const text = await readFile(full, "utf8");
+        return ok(text.length > 40000 ? text.slice(0, 40000) + "\n…(truncated)" : text);
       }),
   );
 

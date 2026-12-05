@@ -51,7 +51,7 @@ describe("board MCP tools", () => {
   it("lists the tools", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_text", "materials_list"].sort(),
+      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_text", "materials_list", "materials_read"].sort(),
     );
   });
 
@@ -137,6 +137,7 @@ describe("materials tools", () => {
     mkdirSync(path.join(dir, "Week 3"));
     writeFileSync(path.join(dir, "Week 3", "BA_Macro1_Lecture5.pdf"), "%PDF");
     writeFileSync(path.join(dir, "Week 3", "Seminar5_answers.pdf"), "%PDF");
+    writeFileSync(path.join(dir, "Week 3", "notes.md"), "# IS-LM notes\nIS slopes down.");
 
     const hub = new BoardHub({ timeoutMs: 2000 });
     const browser: FakeBrowser = { ops: [] };
@@ -159,6 +160,12 @@ describe("materials tools", () => {
 
     const bad = await call(client, "board_slide", { file: "../outside.pdf", page: 1 });
     expect(bad.isError).toBe(true);
+
+    const md = await call(client, "materials_read", { file: "Week 3/notes.md" });
+    expect(md.isError).toBeFalsy();
+    expect(md.content[0].text).toContain("IS slopes down.");
+    const broken = await call(client, "materials_read", { file: "Week 3/Seminar5_answers.pdf" });
+    expect(broken.isError).toBe(true); // "%PDF" is not a real PDF
 
     const answers = await call(client, "board_slide", { file: "Week 3/Seminar5_answers.pdf", page: 1 });
     expect(answers.isError).toBe(true);
