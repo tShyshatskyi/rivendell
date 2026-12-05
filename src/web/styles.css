@@ -65,7 +65,7 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .msg code { background: #f1eee4; padding: 0 4px; border-radius: 4px; }
 .tool { font-size: 12px; color: var(--muted); padding: 2px 10px; align-self: flex-start; }
 .tool::before { content: "✎ "; }
-.tool.failed { color: var(--red); }
+.tool .failed { color: var(--red); }
 .thinking { font-size: 13px; color: var(--moss); padding: 4px 10px; animation: pulse 1.4s infinite; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }

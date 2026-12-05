@@ -40,6 +40,15 @@ const lastAgentText = (page: Page) => page.$$eval(".msg.agent", (els) => (els.le
 const agentCount = (page: Page) => page.$$eval(".msg.agent", (els) => els.length);
 const statusText = (page: Page) => page.$eval(".status", (el) => (el as HTMLElement).innerText);
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(out, name) });
+/** Zoom the board to fit everything, screenshot, then return to where we were is not needed for the test. */
+async function shotAll(page: Page, name: string) {
+  await page.evaluate(() => {
+    const api = (window as unknown as { __rivendellBoard?: { scrollToContent(t?: unknown, o?: unknown): void; getSceneElements(): unknown[] } }).__rivendellBoard;
+    api?.scrollToContent(api.getSceneElements(), { fitToViewport: true, viewportZoomFactor: 0.95, canvasOffsets: { left: 240, top: 80 } });
+  });
+  await page.waitForTimeout(600);
+  await shot(page, name);
+}
 
 async function waitIdle(page: Page, what: string, timeoutMs = 240000) {
   await page.waitForTimeout(1500);
@@ -86,9 +95,10 @@ async function main() {
       180000,
     );
     await waitIdle(page, "explanation finished");
-    await shot(page, "2-explanation.png");
+    await shotAll(page, "2-explanation.png");
     note(`tutor: ${(await lastAgentText(page)).slice(0, 600)}`);
     const tools = await page.$$eval(".tool", (els) => els.map((e) => (e as HTMLElement).innerText));
+    if (!(await page.$eval(".actions button.primary", (b) => !(b as HTMLButtonElement).disabled))) await page.keyboard.press("Escape");
     note(`tool pills: ${tools.join(" | ")}`);
 
     let hasTask = await page.$eval(".actions button.primary", (b) => !(b as HTMLButtonElement).disabled);
@@ -102,9 +112,18 @@ async function main() {
     if (!hasTask) throw new Error("tutor never opened a task frame");
 
     // 3) "write" an answer with the pen: an arrow-ish curve shift and a scribble
-    const area = (await (await page.$(".board"))?.boundingBox()) ?? { x: 400, y: 120, width: 1000, height: 700 };
-    const cx = area.x + area.width * 0.5;
-    const cy = area.y + area.height * 0.55;
+    // find the task frame on screen so the strokes land inside it
+    const rect = await page.evaluate(() => {
+      type A = { getSceneElements(): { type: string; x: number; y: number; width: number; height: number; name?: string }[]; getAppState(): { scrollX: number; scrollY: number; zoom: { value: number }; offsetLeft: number; offsetTop: number } };
+      const api = (window as unknown as { __rivendellBoard?: A }).__rivendellBoard!;
+      const frames = api.getSceneElements().filter((e) => e.type === "frame");
+      const f = frames[frames.length - 1];
+      const st = api.getAppState();
+      const z = st.zoom.value;
+      return { x: (f.x + st.scrollX) * z + st.offsetLeft, y: (f.y + st.scrollY) * z + st.offsetTop, width: f.width * z, height: f.height * z };
+    });
+    const cx = rect.x + rect.width * 0.55;
+    const cy = rect.y + rect.height * 0.7;
     const stroke = async (pts: [number, number][]) => {
       await page.mouse.move(cx + pts[0][0], cy + pts[0][1]);
       await page.mouse.down();
@@ -114,6 +133,11 @@ async function main() {
     await stroke([[-200, -120], [-120, -40], [-40, 40], [40, 120]]); // IS
     await stroke([[-120, -120], [-40, -40], [40, 40], [120, 120]]); // IS'
     await stroke([[-40, -80], [20, -80], [0, -95], [20, -80], [0, -65]]); // arrow
+    // and a typed answer line (Excalidraw text tool) so the tutor has something gradable
+    await page.keyboard.press("t");
+    await page.mouse.click(rect.x + rect.width * 0.1, rect.y + rect.height * 0.62);
+    await page.keyboard.type("my answers: a) movement along IS  b) IS shifts right  c) IS shifts left  d) movement along IS", { delay: 5 });
+    await page.keyboard.press("Escape");
     note("drew an answer on the board");
     await shot(page, "4-answer.png");
 
@@ -127,6 +151,7 @@ async function main() {
     await waitIdle(page, "check finished");
     note(`feedback: ${(await lastAgentText(page)).slice(0, 600)}`);
     await shot(page, "5-feedback.png");
+    await shotAll(page, "6-whole-board.png");
     note(`first board op after request: ${(firstBoardOp / 1000).toFixed(1)}s`);
   } catch (e) {
     note(`FAILED: ${(e as Error).message}`);

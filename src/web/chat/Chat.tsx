@@ -45,6 +45,7 @@ const TOOL_LABEL: Record<string, string> = {
   board_clear: "clearing",
   board_slide: "showing a slide",
   materials_list: "looking through course materials",
+  materials_read: "reading the slides",
   Read: "reading course materials",
 };
 
@@ -89,8 +90,16 @@ export function Chat(props: {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [props.items]);
 
-  // collapse consecutive tool pills into the latest one
-  const visible = props.items.filter((it, i) => !(it.kind === "tool" && props.items[i + 1]?.kind === "tool"));
+  // group consecutive tool calls into one line
+  type Row = Exclude<ChatItem, { kind: "tool" }> | { kind: "tools"; tools: Extract<ChatItem, { kind: "tool" }>[] };
+  const visible: Row[] = [];
+  for (const it of props.items) {
+    const last = visible[visible.length - 1];
+    if (it.kind === "tool") {
+      if (last?.kind === "tools") last.tools.push(it);
+      else visible.push({ kind: "tools", tools: [it] });
+    } else visible.push(it);
+  }
 
   return (
     <div className="chat">
@@ -110,10 +119,15 @@ export function Chat(props: {
             <div key={i} className="msg user">
               {it.text}
             </div>
-          ) : it.kind === "tool" ? (
-            <div key={i} className={`tool ${it.status === "completed" ? "done" : it.status === "failed" ? "failed" : ""}`}>
-              {toolLabel(it.title)}
-              {it.status === "failed" ? " — failed" : it.status === "completed" ? "" : "…"}
+          ) : it.kind === "tools" ? (
+            <div key={i} className="tool">
+              {it.tools.map((t, j) => (
+                <span key={t.id} className={t.status === "failed" ? "failed" : ""}>
+                  {j > 0 && " · "}
+                  {toolLabel(t.title)}
+                  {t.status === "failed" ? " (failed)" : t.status === "completed" ? "" : "…"}
+                </span>
+              ))}
             </div>
           ) : (
             <div key={i} className="msg error">

@@ -45,6 +45,7 @@ export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame
 
   useEffect(() => {
     apiRef.current = api;
+    (window as unknown as { __rivendellBoard?: Api | null }).__rivendellBoard = api; // for the e2e script
     if (api) pendingBeforeApi.current.splice(0).forEach((f) => f());
   }, [api]);
 
@@ -72,7 +73,14 @@ export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame
           if (op.op === "focus") {
             const frame = next.elements.find((e) => e.id === op.frameId);
             if (frame) {
-              a.scrollToContent(frame as never, { fitToContent: true, animate: true, duration: 400 });
+              // keep the frame clear of the toolbar (top) and the pen style panel (left)
+              a.scrollToContent(frame as never, {
+                fitToViewport: true,
+                viewportZoomFactor: 0.95,
+                animate: true,
+                duration: 400,
+                canvasOffsets: { left: 240, top: 80, right: 20, bottom: 70 },
+              });
               if (ops.some((o) => o.op === "frame" && o.id === op.frameId && o.kind === "task")) a.setActiveTool({ type: "freedraw" });
             }
           }
