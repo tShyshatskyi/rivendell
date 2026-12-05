@@ -7,10 +7,13 @@ type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer
 
 export class BoardHub {
   readonly layout = new FrameLayout();
+  /** Frame heights the browser currently has (to detect growth). */
+  readonly sentFrameHeights = new Map<string, number>();
 
   /** Start a fresh board (new lesson). */
   reset(): void {
     this.layout.clear();
+    this.sentFrameHeights.clear();
     this.history = [];
   }
   private send: ((m: ServerMsg) => void) | null = null;

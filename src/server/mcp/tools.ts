@@ -85,15 +85,33 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     const latest = L.latest();
     if (latest) return latest;
     const f = L.newFrame("explain", "Explanation");
-    await hub.apply([frameOp(f), { op: "focus", frameId: f.id }]);
+    await send([frameOp(f), { op: "focus", frameId: f.id }]);
     return f;
   }
 
   const frameOp = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
 
+  /** Apply ops, first resizing any frame whose content grew past what the browser has. */
+  async function send(ops: BoardOp[]): Promise<void> {
+    const sent = hub.sentFrameHeights;
+    const resize: BoardOp[] = [];
+    for (const op of ops) {
+      if (op.op === "frame") {
+        sent.set(op.id, op.h);
+        continue;
+      }
+      const f = L.get(op.frameId);
+      if (f && sent.has(f.id) && sent.get(f.id) !== f.h && !resize.some((r) => r.op === "frame" && r.id === f.id)) {
+        resize.push(frameOp(f));
+        sent.set(f.id, f.h);
+      }
+    }
+    await hub.apply([...resize, ...ops]);
+  }
+
   async function addImage(frame: Frame, svg: string, w: number, h: number) {
     const pos = L.place(frame.id, w, h);
-    await hub.apply([{ op: "image", frameId: frame.id, id: randomUUID(), svg, x: pos.x, y: pos.y, w, h }]);
+    await send([{ op: "image", frameId: frame.id, id: randomUUID(), svg, x: pos.x, y: pos.y, w, h }]);
   }
 
   const frameIdArg = z.string().optional().describe("Target frame id; defaults to the most recent frame");
@@ -108,7 +126,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ kind, title }) =>
       guarded(async () => {
         const f = L.newFrame(kind, title);
-        await hub.apply([frameOp(f), { op: "focus", frameId: f.id }]);
+        await send([frameOp(f), { op: "focus", frameId: f.id }]);
         return ok(`frame ${f.id} (${kind}) is open`);
       }),
   );
@@ -132,7 +150,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (size === "l") L.newRow(f.id);
         const pos = L.place(f.id, box.w, box.h);
         if (size === "l") L.newRow(f.id);
-        await hub.apply([
+        await send([
           {
             op: "elements",
             frameId: f.id,
@@ -161,7 +179,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         const code = shapesToMermaid(nodes, edges, direction);
         L.newRow(f.id);
         const pos = L.place(f.id, f.w - 80, 420);
-        await hub.apply([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
+        await send([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
         return ok("diagram drawn");
       }),
   );
@@ -177,7 +195,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         const f = await target(frameId);
         L.newRow(f.id);
         const pos = L.place(f.id, f.w - 80, 420);
-        await hub.apply([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
+        await send([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
         return ok("diagram drawn");
       }),
   );
@@ -283,7 +301,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           return { type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize: 24, strokeColor: COLORS[n.color ?? "black"] };
         });
         ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId: fb.id });
-        await hub.apply(ops);
+        await send(ops);
         return ok(`feedback added under ${frameId}`);
       }),
   );
@@ -297,7 +315,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ frameId }) =>
       guarded(async () => {
         L.reset(frameId);
-        await hub.apply([{ op: "clear", frameId }]);
+        await send([{ op: "clear", frameId }]);
         return ok("frame cleared");
       }),
   );

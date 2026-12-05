@@ -71,6 +71,16 @@ describe("board MCP tools", () => {
     expect(img && img.op === "image" && img.frameId).toBe("f1");
   });
 
+  it("grows the frame when plots overflow it", async () => {
+    await call(client, "board_new_frame", { kind: "explain", title: "x" });
+    const spec = { xRange: [0, 10], yRange: [0, 10], curves: [{ expr: "x" }], width: 1300, height: 600 };
+    await call(client, "board_plot", { spec });
+    await call(client, "board_plot", { spec });
+    const frames = browser.ops.filter((o) => o.op === "frame");
+    expect(frames.length).toBe(2);
+    expect(frames[1].op === "frame" && frames[1].h).toBeGreaterThan(900);
+  });
+
   it("board_plot with a bad expression errors and draws nothing", async () => {
     await call(client, "board_new_frame", { kind: "explain", title: "x" });
     const before = browser.ops.length;
