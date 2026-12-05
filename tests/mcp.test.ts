@@ -51,7 +51,7 @@ describe("board MCP tools", () => {
   it("lists the tools", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_snapshot", "board_text"].sort(),
+      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_text", "materials_list"].sort(),
     );
   });
 
@@ -125,6 +125,48 @@ describe("board MCP tools", () => {
     const r = await call(client, "board_mermaid", { code: "graph LR; A--" });
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toContain("Mermaid parse error");
+  });
+});
+
+describe("materials tools", () => {
+  it("lists materials and shows a slide page as a pdf op", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const dir = mkdtempSync(path.join(tmpdir(), "course-"));
+    mkdirSync(path.join(dir, "Week 3"));
+    writeFileSync(path.join(dir, "Week 3", "BA_Macro1_Lecture5.pdf"), "%PDF");
+    writeFileSync(path.join(dir, "Week 3", "Seminar5_answers.pdf"), "%PDF");
+
+    const hub = new BoardHub({ timeoutMs: 2000 });
+    const browser: FakeBrowser = { ops: [] };
+    attachFake(hub, browser);
+    hub.course = { name: "Macro", dir };
+    const client = await connect(hub);
+
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toContain("materials_list");
+    expect(names).toContain("board_slide");
+
+    const list = await call(client, "materials_list", {});
+    expect(list.content[0].text).toContain("Week 3/BA_Macro1_Lecture5.pdf [lecture]");
+    expect(list.content[0].text).toContain("[answers]");
+
+    const r = await call(client, "board_slide", { file: "Week 3/BA_Macro1_Lecture5.pdf", page: 4 });
+    expect(r.isError).toBeFalsy();
+    const op = browser.ops.find((o) => o.op === "pdf");
+    expect(op).toMatchObject({ op: "pdf", page: 4, url: "/materials/Week%203/BA_Macro1_Lecture5.pdf" });
+
+    const bad = await call(client, "board_slide", { file: "../outside.pdf", page: 1 });
+    expect(bad.isError).toBe(true);
+  });
+
+  it("explains when no course is linked", async () => {
+    const hub = new BoardHub({ timeoutMs: 2000 });
+    attachFake(hub, { ops: [] });
+    const client = await connect(hub);
+    const r = await call(client, "materials_list", {});
+    expect(r.content[0].text).toMatch(/no course materials/i);
   });
 });
 

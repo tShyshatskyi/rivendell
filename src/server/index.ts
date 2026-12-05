@@ -10,6 +10,7 @@ import { handleMcp } from "./mcp/http";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
 import { ensureCourse, slugify } from "./library";
+import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MIME: Record<string, string> = {
@@ -20,6 +21,8 @@ const MIME: Record<string, string> = {
   ".png": "image/png",
   ".woff2": "font/woff2",
   ".json": "application/json",
+  ".pdf": "application/pdf",
+  ".md": "text/markdown; charset=utf-8",
 };
 
 export type ServerOptions = { port?: number; dev?: boolean; startAgent?: boolean };
@@ -45,22 +48,30 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
     send({ t: "status", ...status, topic });
   };
 
-  async function startLesson(newTopic: string) {
+  async function startLesson(newTopic: string, courseName?: string) {
     agent?.stop();
     topic = newTopic;
     chatLog = [];
     hub.reset();
+    const root = materialsRoot();
+    const course = courseName && root ? listCourses(root).find((c) => c.name === courseName) : undefined;
+    hub.course = course ?? null;
     send({ t: "reset" });
     if (opts.startAgent === false) return;
-    const cwd = ensureCourse(slugify(newTopic), newTopic);
-    const a = new AgentSession(claudeAgentConfig(), { cwd, mcpUrl: `${url}/mcp`, systemPrompt: loadSystemPrompt() });
+    const cwd = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
+    const a = new AgentSession(claudeAgentConfig(), {
+      cwd,
+      mcpUrl: `${url}/mcp`,
+      systemPrompt: loadSystemPrompt(),
+      additionalDirectories: course ? [course.dir] : [],
+    });
     agent = a;
     a.on("chat", (e: ChatEvent) => agent === a && pushChat(e));
     a.on("status", (s: AgentStatus, d?: string) => agent === a && setStatus(s, d));
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
-      await a.send(startPrompt(newTopic));
+      await a.send(startPrompt(newTopic, course?.name));
     } catch {
       /* status + chat error already emitted */
     }
@@ -73,10 +84,10 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
         hub.receive(m);
         return;
       case "start":
-        if (m.topic.trim()) void startLesson(m.topic.trim());
+        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course);
         return;
       case "restart":
-        if (topic) void startLesson(topic);
+        if (topic) void startLesson(topic, hub.course?.name);
         return;
       case "cancel":
         void agent?.cancel();
@@ -101,6 +112,25 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url ?? "/", "http://localhost");
     if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
+    if (u.pathname === "/api/courses") {
+      const root = materialsRoot();
+      const list = root ? listCourses(root).map((c) => ({ name: c.name })) : [];
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(list));
+      return;
+    }
+    if (u.pathname.startsWith("/materials/")) {
+      let file: string;
+      try {
+        if (!hub.course) throw new Error("no course");
+        file = resolveMaterial(hub.course.dir, decodeURIComponent(u.pathname.slice("/materials/".length)));
+      } catch {
+        res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
+        return;
+      }
+      res.writeHead(200, { "content-type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream" });
+      createReadStream(file).pipe(res);
+      return;
+    }
     if (vite) return vite.middlewares(req, res);
     // production: static files from dist/
     const dist = path.join(ROOT, "dist");

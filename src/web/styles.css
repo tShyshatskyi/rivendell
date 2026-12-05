@@ -29,6 +29,10 @@ body { background: var(--parchment); }
   flex: 1; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--forest-2);
   background: #fffdf6; font-size: 15px; color: var(--ink);
 }
+.topic select {
+  max-width: 260px; padding: 8px; border-radius: 8px; border: 1px solid var(--forest-2);
+  background: #fffdf6; font: inherit; font-size: 14px; color: var(--ink);
+}
 .status { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-left: auto; white-space: nowrap; }
 .status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .status.ready .dot { background: #7bd389; }

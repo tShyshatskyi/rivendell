@@ -7,6 +7,8 @@ type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer
 
 export class BoardHub {
   readonly layout = new FrameLayout();
+  /** The course whose materials the tutor may show (null = topic without materials). */
+  course: { name: string; dir: string } | null = null;
   /** Frame heights the browser currently has (to detect growth). */
   readonly sentFrameHeights = new Map<string, number>();
 

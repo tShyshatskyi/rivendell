@@ -22,6 +22,15 @@ export function App() {
   const [activeTopic, setActiveTopic] = useState<string | undefined>();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
+  const [courses, setCourses] = useState<{ name: string }[]>([]);
+  const [course, setCourse] = useState("");
+
+  useEffect(() => {
+    fetch("/api/courses")
+      .then((r) => r.json())
+      .then((list: { name: string }[]) => setCourses(list))
+      .catch(() => setCourses([]));
+  }, []);
 
   useEffect(() => {
     const handle = (m: ServerMsg) => {
@@ -67,7 +76,7 @@ export function App() {
 
   const start = () => {
     if (!topic.trim()) return;
-    conn.current?.send({ t: "start", topic: topic.trim() });
+    conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined });
     setTopic("");
   };
 
@@ -87,6 +96,16 @@ export function App() {
             start();
           }}
         >
+          {courses.length > 0 && (
+            <select value={course} onChange={(e) => setCourse(e.target.value)} title="Link a course to use its slides and seminar answers">
+              <option value="">No course materials</option>
+              {courses.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
           <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={activeTopic ? `Now: ${activeTopic}` : "What do you want to learn?"} />
           <button className="primary" type="submit" disabled={!topic.trim()}>
             Start lesson

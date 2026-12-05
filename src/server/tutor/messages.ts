@@ -18,8 +18,14 @@ export function buildActionPrompt(a: LessonAction, ctx: { frameId?: string; conf
   }
 }
 
-export function startPrompt(topic: string): string {
-  return `Start a lesson on: ${topic}. First ask me 1-2 quick questions about what I already know, then begin.`;
+export function startPrompt(topic: string, course?: string): string {
+  const base = `Start a lesson on: ${topic}. First ask me 1-2 quick questions about what I already know, then begin.`;
+  if (!course) return base;
+  return (
+    `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked: call materials_list, ` +
+    `find the lecture slides and seminar answer keys for this topic, and teach in the course's notation and order. ` +
+    `Show the lecturer's key slides with board_slide where they help.`
+  );
 }
 
 let cached: string | null = null;

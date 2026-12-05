@@ -38,6 +38,34 @@ describe("server", () => {
     ws.close();
   });
 
+  it("lists courses and serves materials of the active course only", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const root = mkdtempSync(path.join(tmpdir(), "kse-"));
+    mkdirSync(path.join(root, "Macro", "Week 3"), { recursive: true });
+    writeFileSync(path.join(root, "Macro", "Week 3", "Lecture5.pdf"), "%PDF-1.4 test");
+    writeFileSync(path.join(root, "secret.txt"), "no");
+    process.env.RIVENDELL_MATERIALS = root;
+
+    const courses = await (await fetch(`${srv.url}/api/courses`)).json();
+    expect(courses).toEqual([{ name: "Macro" }]);
+
+    expect((await fetch(`${srv.url}/materials/Week%203/Lecture5.pdf`)).status).toBe(404); // no lesson yet
+
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`);
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ t: "start", topic: "IS-LM", course: "Macro" }));
+    await new Promise((r) => setTimeout(r, 100));
+
+    const ok = await fetch(`${srv.url}/materials/Week%203/Lecture5.pdf`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("application/pdf");
+    expect(await ok.text()).toBe("%PDF-1.4 test");
+    expect((await fetch(`${srv.url}/materials/..%2Fsecret.txt`)).status).toBe(404);
+    ws.close();
+  });
+
   it("rejects non-POST on /mcp", async () => {
     const r = await fetch(`${srv.url}/mcp`);
     expect(r.status).toBe(405);

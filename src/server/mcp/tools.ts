@@ -8,6 +8,14 @@ import type { Frame } from "../layout";
 import type { BoardOp } from "../../shared/protocol";
 import { plotToSvg } from "../render/plot";
 import { texToSvg } from "../render/math";
+import { listMaterials, resolveMaterial } from "../materials";
+
+export const SLIDE_W = 1100;
+export const SLIDE_H = 620;
+
+export function materialUrl(rel: string): string {
+  return "/materials/" + rel.split("/").map(encodeURIComponent).join("/");
+}
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 type Result = { content: Content[]; isError?: boolean };
@@ -303,6 +311,47 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId: fb.id });
         await send(ops);
         return ok(`feedback added under ${frameId}`);
+      }),
+  );
+
+  server.registerTool(
+    "materials_list",
+    {
+      description:
+        "List the course materials (lecture slides, seminars, answer keys, syllabus, homework) with their kind. Read a PDF with the Read tool (use its pages parameter) to find the right slide, then show it with board_slide. Files of kind [answers] are reference solutions: use them to check work, never show them to the student.",
+      inputSchema: { kind: z.enum(["lecture", "seminar", "answers", "syllabus", "homework", "practice", "notes", "other"]).optional() },
+    },
+    ({ kind }) =>
+      guarded(async () => {
+        const c = hub.course;
+        if (!c) return ok("No course materials are linked to this lesson. Teach from your own knowledge.");
+        const items = listMaterials(c.dir).filter((m) => !kind || m.kind === kind);
+        return ok(`Course "${c.name}" (folder: ${c.dir})\n` + items.map((m) => `${m.path} [${m.kind}]`).join("\n"));
+      }),
+  );
+
+  server.registerTool(
+    "board_slide",
+    {
+      description:
+        "Show a page of a course PDF (e.g. the lecturer's slide) on the board, so you can explain it, point at it and build on it. Use this to connect your explanation to what the student saw in class. Never use it for answer keys.",
+      inputSchema: {
+        frameId: frameIdArg,
+        file: z.string().describe("Path exactly as given by materials_list"),
+        page: z.number().int().min(1).describe("1-based page number"),
+      },
+    },
+    ({ frameId, file, page }) =>
+      guarded(async () => {
+        const c = hub.course;
+        if (!c) throw new Error("No course materials are linked to this lesson.");
+        resolveMaterial(c.dir, file);
+        if (!file.toLowerCase().endsWith(".pdf")) throw new Error("board_slide shows PDF pages only");
+        const f = await target(frameId);
+        L.newRow(f.id);
+        const pos = L.place(f.id, SLIDE_W, SLIDE_H);
+        await send([{ op: "pdf", frameId: f.id, id: randomUUID(), url: materialUrl(file), page, x: pos.x, y: pos.y, w: SLIDE_W, h: SLIDE_H }]);
+        return ok(`slide ${file} p.${page} shown`);
       }),
   );
 

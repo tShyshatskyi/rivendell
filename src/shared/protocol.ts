@@ -7,6 +7,7 @@ export type BoardOp =
   | { op: "elements"; frameId: string; skeleton: unknown[] }
   | { op: "image"; frameId: string; id: string; svg: string; x: number; y: number; w: number; h: number }
   | { op: "mermaid"; frameId: string; code: string; x: number; y: number }
+  | { op: "pdf"; frameId: string; id: string; url: string; page: number; x: number; y: number; w: number; h: number }
   | { op: "focus"; frameId: string }
   | { op: "clear"; frameId: string };
 
@@ -32,6 +33,6 @@ export type ClientMsg =
   | { t: "snapshot"; reqId: string; pngBase64?: string; error?: string }
   | { t: "user"; text: string }
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4 }
-  | { t: "start"; topic: string }
+  | { t: "start"; topic: string; course?: string }
   | { t: "restart" }
   | { t: "cancel" };

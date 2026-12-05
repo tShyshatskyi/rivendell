@@ -5,7 +5,7 @@ import path from "node:path";
 import { decidePermission } from "../src/server/agent/permissions";
 import { toChatEvents } from "../src/server/agent/events";
 import { AgentSession } from "../src/server/agent/session";
-import { buildActionPrompt, loadSystemPrompt } from "../src/server/tutor/messages";
+import { buildActionPrompt, loadSystemPrompt, startPrompt } from "../src/server/tutor/messages";
 import { ensureCourse, slugify } from "../src/server/library";
 
 describe("decidePermission", () => {
@@ -59,7 +59,12 @@ describe("buildActionPrompt", () => {
   });
   it("system prompt covers the core rules", () => {
     const p = loadSystemPrompt();
-    for (const s of ["[CHECK", "[HINT]", "board_plot", "board_snapshot", "hint ladder", "English mistakes"]) expect(p).toContain(s);
+    for (const s of ["[CHECK", "[HINT]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
+  });
+  it("start prompt mentions the linked course", () => {
+    expect(startPrompt("IS-LM", "ECON202 Macro")).toContain('course "ECON202 Macro"');
+    expect(startPrompt("IS-LM", "ECON202 Macro")).toContain("materials_list");
+    expect(startPrompt("IS-LM")).not.toContain("materials_list");
   });
 });
 

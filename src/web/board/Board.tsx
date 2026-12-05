@@ -4,6 +4,7 @@ import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAct
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { BoardOp } from "../../shared/protocol";
+import { renderPdfPage } from "./pdf";
 import { applyOps, elementsInFrame, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
@@ -24,6 +25,7 @@ const deps: ApplyDeps = {
     };
   },
   svgToDataUrl: (svg) => "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg))),
+  pdfPage: renderPdfPage,
 };
 
 function blobToBase64(blob: Blob): Promise<string> {

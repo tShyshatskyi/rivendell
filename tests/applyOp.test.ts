@@ -9,6 +9,10 @@ const deps: ApplyDeps = {
     return { elements: [{ id: "m1", type: "rectangle", x: 0, y: 0, width: 100, height: 50, isDeleted: false }], files: {} };
   },
   svgToDataUrl: (svg) => "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
+  pdfPage: async (url, page) => {
+    if (page > 10) throw new Error(`Page ${page} does not exist`);
+    return { dataURL: `data:image/png;base64,${url}#${page}`, width: 2000, height: 1000 };
+  },
 };
 const empty: Scene = { elements: [], files: {} };
 const frameOp = { op: "frame" as const, id: "f1", kind: "explain" as const, title: "AD-AS", x: 0, y: 0, w: 1400, h: 900 };
@@ -39,6 +43,19 @@ describe("applyOps", () => {
     const s = await applyOps(empty, [frameOp, { op: "mermaid", frameId: "f1", code: "graph LR; A-->B", x: 40, y: 300 }], deps);
     const m = s.elements.find((e) => e.type === "rectangle");
     expect(m).toMatchObject({ x: 40, y: 300, frameId: "f1" });
+  });
+
+  it("renders a pdf page as a png image scaled to the target width", async () => {
+    const s = await applyOps(empty, [frameOp, { op: "pdf", frameId: "f1", id: "p1", url: "/materials/L5.pdf", page: 3, x: 40, y: 40, w: 1100, h: 620 }], deps);
+    expect(s.files.p1).toMatchObject({ mimeType: "image/png" });
+    const img = s.elements.find((e) => e.type === "image");
+    expect(img).toMatchObject({ fileId: "p1", frameId: "f1", width: 1100, height: 550 }); // aspect 2:1 kept
+  });
+
+  it("propagates pdf failures", async () => {
+    await expect(
+      applyOps(empty, [frameOp, { op: "pdf", frameId: "f1", id: "p2", url: "/x.pdf", page: 99, x: 0, y: 0, w: 1100, h: 620 }], deps),
+    ).rejects.toThrow("Page 99 does not exist");
   });
 
   it("propagates mermaid failures", async () => {

@@ -19,7 +19,7 @@ export function claudeAgentConfig(): AgentConfig {
 
 const DISALLOWED = ["Bash", "Edit", "Write", "NotebookEdit", "Task", "Agent", "WebFetch"];
 
-export type SessionOptions = { cwd: string; mcpUrl: string; systemPrompt: string };
+export type SessionOptions = { cwd: string; mcpUrl: string; systemPrompt: string; additionalDirectories?: string[] };
 
 export class AgentSession extends EventEmitter {
   private child: ChildProcess | null = null;
@@ -88,6 +88,7 @@ export class AgentSession extends EventEmitter {
       this.session = await ctx
         .buildSession({
           cwd: this.opts.cwd,
+          ...(this.opts.additionalDirectories?.length ? { additionalDirectories: this.opts.additionalDirectories } : {}),
           mcpServers: [{ type: "http", name: "rivendell", url: this.opts.mcpUrl, headers: [] }],
           _meta: {
             systemPrompt: this.opts.systemPrompt,

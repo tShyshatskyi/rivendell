@@ -20,6 +20,7 @@ export type ApplyDeps = {
   convert(skeleton: unknown[]): El[];
   mermaid(code: string): Promise<{ elements: El[]; files?: Record<string, FileData> }>;
   svgToDataUrl(svg: string): string;
+  pdfPage(url: string, page: number): Promise<{ dataURL: string; width: number; height: number }>;
 };
 
 export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): Promise<Scene> {
@@ -47,6 +48,14 @@ export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): P
         files[op.id] = { id: op.id, dataURL: deps.svgToDataUrl(op.svg), mimeType: "image/svg+xml", created: Date.now() };
         const [img] = deps.convert([{ type: "image", fileId: op.id, x: op.x, y: op.y, width: op.w, height: op.h }]);
         elements.push({ ...img, x: op.x, y: op.y, width: op.w, height: op.h, frameId: op.frameId });
+        break;
+      }
+      case "pdf": {
+        const r = await deps.pdfPage(op.url, op.page);
+        files[op.id] = { id: op.id, dataURL: r.dataURL, mimeType: "image/png", created: Date.now() };
+        const h = Math.round((op.w * r.height) / r.width);
+        const [img] = deps.convert([{ type: "image", fileId: op.id, x: op.x, y: op.y, width: op.w, height: h }]);
+        elements.push({ ...img, x: op.x, y: op.y, width: op.w, height: h, frameId: op.frameId });
         break;
       }
       case "mermaid": {
