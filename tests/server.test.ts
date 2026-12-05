@@ -1,6 +1,12 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it, expect, afterAll } from "vitest";
 import { WebSocket } from "ws";
 import { startServer } from "../src/server/index";
+
+// keep tests out of the real ~/Rivendell library
+process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rivendell-home-"));
 
 describe("server", () => {
   let srv: Awaited<ReturnType<typeof startServer>>;
@@ -112,6 +118,35 @@ describe("server", () => {
     await new Promise((r) => setTimeout(r, 100));
     const quick = msgs.find((m) => m.t === "chat" && (m.event as { kind: string }).kind === "quick");
     expect(quick).toMatchObject({ event: { kind: "quick", verdict: "correct" } });
+    ws.close();
+  });
+
+  it("serves flashcards and records grades and guesses", async () => {
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`);
+    const msgs: { t: string; [k: string]: unknown }[] = [];
+    ws.on("message", (d) => msgs.push(JSON.parse(d.toString())));
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ t: "start", topic: "cards topic" }));
+    await new Promise((r) => setTimeout(r, 100));
+    ws.send(JSON.stringify({ t: "card_next" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(msgs.find((m) => m.t === "card")).toMatchObject({ t: "card" });
+    expect((msgs.find((m) => m.t === "card") as { card?: unknown }).card).toBeUndefined();
+
+    const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+    const rpc = (id: number, method: string, params: unknown) =>
+      fetch(`${srv.url}/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }) }).then((r) => r.text());
+    await rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } });
+    await rpc(2, "tools/call", { name: "cards_add", arguments: { cards: [{ front: "Q1", back: "A1" }] } });
+    msgs.length = 0;
+    ws.send(JSON.stringify({ t: "card_next" }));
+    await new Promise((r) => setTimeout(r, 50));
+    const card = (msgs.find((m) => m.t === "card") as unknown as { card: { id: string; front: string } }).card;
+    expect(card.front).toBe("Q1");
+    ws.send(JSON.stringify({ t: "card_grade", id: card.id, grade: "good" }));
+    ws.send(JSON.stringify({ t: "guess", text: "step 2 sign" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(ws.readyState).toBe(WebSocket.OPEN);
     ws.close();
   });
 

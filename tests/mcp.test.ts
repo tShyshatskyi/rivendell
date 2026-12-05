@@ -51,7 +51,7 @@ describe("board MCP tools", () => {
   it("lists the tools", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_text", "materials_list", "materials_read"].sort(),
+      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_text", "cards_add", "materials_list", "materials_read"].sort(),
     );
   });
 
@@ -211,5 +211,18 @@ describe("task answers", () => {
     await call(client, "board_new_frame", { kind: "task", title: "Explain" });
     expect(hub.answers.get("f1")).toEqual({ answer: "1/(1-0.8)", label: "k =" });
     expect(announced).toEqual([["f1", "k ="], ["f2", undefined]]);
+  });
+});
+
+describe("cards_add", () => {
+  it("adds flashcards to the lesson deck", async () => {
+    const { CardDeck } = await import("../src/server/cards");
+    const hub = new BoardHub({ timeoutMs: 2000 });
+    attachFake(hub, { ops: [] });
+    hub.deck = new CardDeck();
+    const client = await connect(hub);
+    const r = await call(client, "cards_add", { cards: [{ front: "What shifts IS right?", back: "G up, T down, confidence up" }] });
+    expect(r.isError).toBeFalsy();
+    expect(hub.deck.all()).toHaveLength(1);
   });
 });

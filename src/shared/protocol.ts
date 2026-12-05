@@ -28,7 +28,8 @@ export type ServerMsg =
   | { t: "chat"; event: ChatEvent }
   | { t: "status"; agent: AgentStatus; detail?: string; topic?: string }
   | { t: "reset" }
-  | { t: "task"; frameId: string; answerLabel?: string };
+  | { t: "task"; frameId: string; answerLabel?: string }
+  | { t: "card"; card?: { id: string; front: string; back: string } };
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }
@@ -37,4 +38,7 @@ export type ClientMsg =
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4; answer?: string }
   | { t: "start"; topic: string; course?: string }
   | { t: "restart" }
+  | { t: "card_next" }
+  | { t: "card_grade"; id: string; grade: "again" | "hard" | "good" }
+  | { t: "guess"; text: string }
   | { t: "cancel" };

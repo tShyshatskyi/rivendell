@@ -3,6 +3,9 @@ import type { AgentStatus, ServerMsg } from "../shared/protocol";
 import { connect, type Connection } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
+import { WaitCard, type Flashcard } from "./wait/WaitCard";
+
+const WAIT_DELAY_MS = 3000;
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
   idle: "No lesson yet",
@@ -23,6 +26,24 @@ export function App() {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
   const [answerLabel, setAnswerLabel] = useState<string | undefined>();
+  const [wait, setWait] = useState<{ mode: "guess" | "card"; card: Flashcard | null } | null>(null);
+  const lastWasCheck = useRef(false);
+
+  // show a wait activity when the tutor has been busy for a few seconds
+  useEffect(() => {
+    if (status !== "busy") {
+      // an unrevealed card disappears with the reply; a guess in progress or revealed card stays until handled
+      setWait((w) => (w && w.mode === "card" ? null : w));
+      return;
+    }
+    const t = setTimeout(() => {
+      if (lastWasCheck.current) {
+        lastWasCheck.current = false;
+        setWait({ mode: "guess", card: null });
+      } else conn.current?.send({ t: "card_next" });
+    }, WAIT_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [status]);
   const [courses, setCourses] = useState<{ name: string }[]>([]);
   const [course, setCourse] = useState("");
 
@@ -43,6 +64,9 @@ export function App() {
           break;
         case "chat":
           setItems((it) => reduceChat(it, m.event));
+          break;
+        case "card":
+          setWait(m.card ? { mode: "card", card: m.card } : null);
           break;
         case "task":
           setTaskFrame(m.frameId);
@@ -133,7 +157,31 @@ export function App() {
           hasTask={taskFrame !== null}
           answerLabel={answerLabel}
           onSend={(text) => conn.current?.send({ t: "user", text })}
-          onAction={(action, confidence, answer) => conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer })}
+          onAction={(action, confidence, answer) => {
+            lastWasCheck.current = action === "check";
+            setWait(null);
+            conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer });
+          }}
+          waitCard={
+            wait && (
+              <WaitCard
+                mode={wait.mode}
+                card={wait.card}
+                busy={status === "busy"}
+                onGuess={(text) => {
+                  conn.current?.send({ t: "guess", text });
+                  setWait(null);
+                  if (status === "busy") conn.current?.send({ t: "card_next" });
+                }}
+                onGrade={(id, grade) => {
+                  conn.current?.send({ t: "card_grade", id, grade });
+                  setWait(null);
+                  if (status === "busy") conn.current?.send({ t: "card_next" });
+                }}
+                onClose={() => setWait(null)}
+              />
+            )
+          }
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
         <Board ref={board} onTaskFrame={setTaskFrame} />

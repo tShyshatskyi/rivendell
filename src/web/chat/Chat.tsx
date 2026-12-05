@@ -1,5 +1,5 @@
 // Chat with the tutor plus the lesson controls.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentStatus, ChatEvent, LessonAction } from "../../shared/protocol";
 
 export type ChatItem =
@@ -81,6 +81,7 @@ export function Chat(props: {
   status: AgentStatus;
   hasTask: boolean;
   answerLabel?: string;
+  waitCard?: ReactNode;
   onSend(text: string): void;
   onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string): void;
   onStop(): void;
@@ -148,6 +149,7 @@ export function Chat(props: {
         {busy && <div className="thinking">Tutor is thinking…</div>}
       </div>
 
+      {props.waitCard}
       {props.answerLabel && props.hasTask && (
         <div className="answer-box">
           <label>{props.answerLabel}</label>

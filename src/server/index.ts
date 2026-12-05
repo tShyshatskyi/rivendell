@@ -12,6 +12,7 @@ import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messag
 import { ensureCourse, slugify } from "./library";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
+import { CardDeck } from "./cards";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MIME: Record<string, string> = {
@@ -59,6 +60,15 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
   let status: { agent: AgentStatus; detail?: string } = { agent: "idle" };
   let topic: string | undefined;
   let chatLog: ChatEvent[] = [];
+  let pendingGuess: string | null = null;
+  /** Adds the student's pre-feedback guess to the next message for the tutor. */
+  const withGuess = (text: string) => {
+    if (!pendingGuess) return text;
+    const t = `(My guess before your feedback: ${pendingGuess})
+${text}`;
+    pendingGuess = null;
+    return t;
+  };
   let url = "";
 
   const send = (m: ServerMsg) => {
@@ -82,9 +92,12 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
     const root = materialsRoot();
     const course = courseName && root ? listCourses(root).find((c) => c.name === courseName) : undefined;
     hub.course = course ?? null;
+    pendingGuess = null;
+    const workspace = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
+    hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
     if (opts.startAgent === false) return;
-    const cwd = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
+    const cwd = workspace;
     const a = new AgentSession(claudeAgentConfig(), {
       cwd,
       mcpUrl: `${url}/mcp`,
@@ -115,13 +128,24 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
       case "restart":
         if (topic) void startLesson(topic, hub.course?.name);
         return;
+      case "card_next": {
+        const c = hub.deck.next();
+        send({ t: "card", card: c ? { id: c.id, front: c.front, back: c.back } : undefined });
+        return;
+      }
+      case "card_grade":
+        hub.deck.grade(m.id, m.grade);
+        return;
+      case "guess":
+        if (m.text.trim()) pendingGuess = m.text.trim().slice(0, 300);
+        return;
       case "cancel":
         void agent?.cancel();
         return;
       case "user":
         if (!m.text.trim()) return;
         pushChat({ kind: "user", text: m.text });
-        if (agent) void agent.send(m.text);
+        if (agent) void agent.send(withGuess(m.text));
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
       case "action": {
@@ -140,7 +164,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
         const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
-        if (agent) void agent.send(prompt);
+        if (agent) void agent.send(withGuess(prompt));
         return;
       }
     }

@@ -397,6 +397,22 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
   );
 
   server.registerTool(
+    "cards_add",
+    {
+      description:
+        "Add 1-3 short flashcards about what you just taught (a question on the front, a one-line answer on the back). The app shows them to the student while they wait, as quick retrieval practice. Add cards after each explained concept.",
+      inputSchema: {
+        cards: z.array(z.object({ front: z.string().describe("A short question"), back: z.string().describe("A one-line answer") })).min(1).max(5),
+      },
+    },
+    ({ cards }) =>
+      guarded(async () => {
+        const added = hub.deck.add(cards);
+        return ok(`${added.length} card(s) added`);
+      }),
+  );
+
+  server.registerTool(
     "board_clear",
     {
       description: "Remove everything inside a frame (keeps the frame).",

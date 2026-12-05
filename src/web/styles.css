@@ -87,3 +87,14 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .answer-box { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; }
 .answer-box label { font-weight: 600; font-size: 14px; white-space: nowrap; }
 .answer-box input { flex: 1; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); font: inherit; background: #fff; }
+
+.wait-card {
+  margin: 0 12px 8px; padding: 12px 14px; border-radius: 12px; background: #fffdf3;
+  border: 1px solid var(--gold); box-shadow: 0 2px 10px rgba(31, 61, 43, 0.08); animation: rise 0.25s ease-out;
+}
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.wait-kicker { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--gold); font-weight: 700; }
+.wait-front { font-size: 15px; font-weight: 600; margin: 6px 0 8px; line-height: 1.35; }
+.wait-back { font-size: 14.5px; margin-bottom: 8px; padding: 8px 10px; background: #f3efe2; border-radius: 8px; }
+.wait-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.wait-row input { flex: 1; min-width: 140px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); font: inherit; }
