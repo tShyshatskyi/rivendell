@@ -8,7 +8,7 @@ import type { Frame } from "../layout";
 import type { BoardOp } from "../../shared/protocol";
 import { plotToSvg } from "../render/plot";
 import { texToSvg } from "../render/math";
-import { listMaterials, resolveMaterial } from "../materials";
+import { classify, listMaterials, resolveMaterial } from "../materials";
 
 export const SLIDE_W = 1100;
 export const SLIDE_H = 620;
@@ -347,6 +347,9 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (!c) throw new Error("No course materials are linked to this lesson.");
         resolveMaterial(c.dir, file);
         if (!file.toLowerCase().endsWith(".pdf")) throw new Error("board_slide shows PDF pages only");
+        if (classify(file.split("/").pop() ?? file) === "answers") {
+          throw new Error("That file is an answer key: use it only to check the student's work, never show it.");
+        }
         const f = await target(frameId);
         L.newRow(f.id);
         const pos = L.place(f.id, SLIDE_W, SLIDE_H);

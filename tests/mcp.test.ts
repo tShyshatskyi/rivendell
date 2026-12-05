@@ -159,6 +159,10 @@ describe("materials tools", () => {
 
     const bad = await call(client, "board_slide", { file: "../outside.pdf", page: 1 });
     expect(bad.isError).toBe(true);
+
+    const answers = await call(client, "board_slide", { file: "Week 3/Seminar5_answers.pdf", page: 1 });
+    expect(answers.isError).toBe(true);
+    expect(answers.content[0].text).toMatch(/answer key/i);
   });
 
   it("explains when no course is linked", async () => {
