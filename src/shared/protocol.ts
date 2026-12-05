@@ -17,7 +17,8 @@ export type ChatEvent =
   | { kind: "agent_text"; id: string; text: string }
   | { kind: "tool"; id: string; title: string; status: string }
   | { kind: "user"; text: string }
-  | { kind: "error"; text: string };
+  | { kind: "error"; text: string }
+  | { kind: "quick"; verdict: "correct" | "incorrect"; text: string };
 
 export type AgentStatus = "idle" | "starting" | "ready" | "busy" | "error";
 
@@ -26,13 +27,14 @@ export type ServerMsg =
   | { t: "snapshot_req"; reqId: string; frameId: string }
   | { t: "chat"; event: ChatEvent }
   | { t: "status"; agent: AgentStatus; detail?: string; topic?: string }
-  | { t: "reset" };
+  | { t: "reset" }
+  | { t: "task"; frameId: string; answerLabel?: string };
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }
   | { t: "snapshot"; reqId: string; pngBase64?: string; error?: string }
   | { t: "user"; text: string }
-  | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4 }
+  | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4; answer?: string }
   | { t: "start"; topic: string; course?: string }
   | { t: "restart" }
   | { t: "cancel" };

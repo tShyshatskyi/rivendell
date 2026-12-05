@@ -6,7 +6,8 @@ export type ChatItem =
   | { kind: "agent"; id: string; text: string }
   | { kind: "user"; text: string }
   | { kind: "tool"; id: string; title: string; status: string }
-  | { kind: "error"; text: string };
+  | { kind: "error"; text: string }
+  | { kind: "quick"; verdict: "correct" | "incorrect"; text: string };
 
 /** Fold a stream of chat events into display items (text chunks append, tool updates replace). */
 export function reduceChat(items: ChatItem[], e: ChatEvent): ChatItem[] {
@@ -30,6 +31,8 @@ export function reduceChat(items: ChatItem[], e: ChatEvent): ChatItem[] {
       return [...items, { kind: "user", text: e.text }];
     case "error":
       return [...items, { kind: "error", text: e.text }];
+    case "quick":
+      return [...items, { kind: "quick", verdict: e.verdict, text: e.text }];
   }
 }
 
@@ -77,12 +80,15 @@ export function Chat(props: {
   items: ChatItem[];
   status: AgentStatus;
   hasTask: boolean;
+  answerLabel?: string;
   onSend(text: string): void;
-  onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4): void;
+  onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string): void;
   onStop(): void;
 }) {
   const [text, setText] = useState("");
   const [askConfidence, setAskConfidence] = useState(false);
+  const [answer, setAnswer] = useState("");
+  useEffect(() => setAnswer(""), [props.answerLabel]);
   const listRef = useRef<HTMLDivElement>(null);
   const busy = props.status === "busy" || props.status === "starting";
 
@@ -129,6 +135,10 @@ export function Chat(props: {
                 </span>
               ))}
             </div>
+          ) : it.kind === "quick" ? (
+            <div key={i} className={`quick ${it.verdict}`}>
+              {it.text}
+            </div>
           ) : (
             <div key={i} className="msg error">
               {it.text}
@@ -138,6 +148,12 @@ export function Chat(props: {
         {busy && <div className="thinking">Tutor is thinking…</div>}
       </div>
 
+      {props.answerLabel && props.hasTask && (
+        <div className="answer-box">
+          <label>{props.answerLabel}</label>
+          <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="final answer (optional)" />
+        </div>
+      )}
       {askConfidence ? (
         <div className="actions confidence">
           <span>How sure are you?</span>
@@ -146,7 +162,7 @@ export function Chat(props: {
               key={c.n}
               onClick={() => {
                 setAskConfidence(false);
-                props.onAction("check", c.n);
+                props.onAction("check", c.n, answer.trim() || undefined);
               }}
             >
               {c.label}

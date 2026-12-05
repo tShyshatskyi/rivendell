@@ -22,3 +22,10 @@ describe("reduceChat", () => {
     expect(s).toEqual([{ kind: "tool", id: "c1", title: "board_plot", status: "completed" }]);
   });
 });
+
+describe("reduceChat quick verdicts", () => {
+  it("adds a quick verdict item", () => {
+    const s = reduceChat([], { kind: "quick", verdict: "correct", text: "Final answer ✓" });
+    expect(s).toEqual([{ kind: "quick", verdict: "correct", text: "Final answer ✓" }]);
+  });
+});

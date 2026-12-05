@@ -3,10 +3,16 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { LessonAction } from "../../shared/protocol";
 
-export function buildActionPrompt(a: LessonAction, ctx: { frameId?: string; confidence?: number }): string {
+export function buildActionPrompt(
+  a: LessonAction,
+  ctx: { frameId?: string; confidence?: number; answer?: string; quick?: "correct" | "incorrect" | "unknown" },
+): string {
   switch (a) {
-    case "check":
-      return `[CHECK frame=${ctx.frameId ?? "latest"} confidence=${ctx.confidence ?? "?"}/4] I finished. Take a board_snapshot of my task frame and check it.`;
+    case "check": {
+      const ans = ctx.answer ? ` answer="${ctx.answer.replace(/"/g, "'")}"` : "";
+      const quick = ctx.quick === "correct" ? " quick=✓" : ctx.quick === "incorrect" ? " quick=✗" : "";
+      return `[CHECK frame=${ctx.frameId ?? "latest"} confidence=${ctx.confidence ?? "?"}/4${ans}${quick}] I finished. Take a board_snapshot of my task frame and check it.`;
+    }
     case "hint":
       return "[HINT] Give me the next hint (one rung up the hint ladder).";
     case "rephrase":

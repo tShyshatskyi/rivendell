@@ -199,3 +199,17 @@ describe("BoardHub without a browser", () => {
     expect(r.content[0].text).toContain("timed out");
   });
 });
+
+describe("task answers", () => {
+  it("stores the expected answer and announces the task", async () => {
+    const hub = new BoardHub({ timeoutMs: 2000 });
+    attachFake(hub, { ops: [] });
+    const announced: [string, string | undefined][] = [];
+    hub.onTask = (id, label) => announced.push([id, label]);
+    const client = await connect(hub);
+    await call(client, "board_new_frame", { kind: "task", title: "Multiplier", answer: "1/(1-0.8)", answerLabel: "k =" });
+    await call(client, "board_new_frame", { kind: "task", title: "Explain" });
+    expect(hub.answers.get("f1")).toEqual({ answer: "1/(1-0.8)", label: "k =" });
+    expect(announced).toEqual([["f1", "k ="], ["f2", undefined]]);
+  });
+});

@@ -22,6 +22,7 @@ export function App() {
   const [activeTopic, setActiveTopic] = useState<string | undefined>();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
+  const [answerLabel, setAnswerLabel] = useState<string | undefined>();
   const [courses, setCourses] = useState<{ name: string }[]>([]);
   const [course, setCourse] = useState("");
 
@@ -42,6 +43,10 @@ export function App() {
           break;
         case "chat":
           setItems((it) => reduceChat(it, m.event));
+          break;
+        case "task":
+          setTaskFrame(m.frameId);
+          setAnswerLabel(m.answerLabel);
           break;
         case "reset":
           setItems([]);
@@ -126,8 +131,9 @@ export function App() {
           items={items}
           status={status}
           hasTask={taskFrame !== null}
+          answerLabel={answerLabel}
           onSend={(text) => conn.current?.send({ t: "user", text })}
-          onAction={(action, confidence) => conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence })}
+          onAction={(action, confidence, answer) => conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer })}
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
         <Board ref={board} onTaskFrame={setTaskFrame} />

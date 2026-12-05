@@ -11,6 +11,7 @@ import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
 import { ensureCourse, slugify } from "./library";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
+import { compareAnswers } from "./answer";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MIME: Record<string, string> = {
@@ -67,6 +68,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
     chatLog.push(e);
     send({ t: "chat", event: e });
   };
+  hub.onTask = (frameId, answerLabel) => send({ t: "task", frameId, answerLabel });
   const setStatus = (agentStatus: AgentStatus, detail?: string) => {
     status = { agent: agentStatus, detail };
     send({ t: "status", ...status, topic });
@@ -123,7 +125,19 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
       case "action": {
-        const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence });
+        let quick: ReturnType<typeof compareAnswers>["verdict"] | undefined;
+        const expected = m.frameId ? hub.answers.get(m.frameId) : undefined;
+        if (m.action === "check" && m.answer?.trim() && expected) {
+          quick = compareAnswers(m.answer, expected.answer).verdict;
+          if (quick !== "unknown") {
+            pushChat({
+              kind: "quick",
+              verdict: quick,
+              text: quick === "correct" ? "Final answer ✓ — the tutor is checking your steps…" : "Final answer ✗ — the tutor is looking at where it went off…",
+            });
+          }
+        }
+        const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
         if (agent) void agent.send(prompt);

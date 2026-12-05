@@ -9,6 +9,10 @@ export class BoardHub {
   readonly layout = new FrameLayout();
   /** The course whose materials the tutor may show (null = topic without materials). */
   course: { name: string; dir: string } | null = null;
+  /** Expected final answers of task frames (for the instant check). */
+  readonly answers = new Map<string, { answer: string; label?: string }>();
+  /** Called when a task frame opens, so the UI can offer an answer box. */
+  onTask: ((frameId: string, answerLabel?: string) => void) | null = null;
   /** Frame heights the browser currently has (to detect growth). */
   readonly sentFrameHeights = new Map<string, number>();
 
@@ -16,6 +20,7 @@ export class BoardHub {
   reset(): void {
     this.layout.clear();
     this.sentFrameHeights.clear();
+    this.answers.clear();
     this.history = [];
   }
   private send: ((m: ServerMsg) => void) | null = null;

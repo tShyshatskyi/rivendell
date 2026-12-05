@@ -131,12 +131,24 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     {
       description:
         "Open a new frame on the board and move the student's view to it. kind=explain for teaching, kind=task for an exercise the student solves by hand inside the frame. Returns the frame id.",
-      inputSchema: { kind: z.enum(["explain", "task"]), title: z.string().describe("Short title shown on the frame") },
+      inputSchema: {
+        kind: z.enum(["explain", "task"]),
+        title: z.string().describe("Short title shown on the frame"),
+        answer: z
+          .string()
+          .optional()
+          .describe("For task frames with a single numeric or algebraic final answer: the expected answer (e.g. '400', '2(x+1)'). The app then gives the student an answer box and checks it instantly."),
+        answerLabel: z.string().optional().describe("Label for the answer box, e.g. 'Y* =' or 'Multiplier ='"),
+      },
     },
-    ({ kind, title }) =>
+    ({ kind, title, answer, answerLabel }) =>
       guarded(async () => {
         const f = L.newFrame(kind, title);
         await send([frameOp(f), { op: "focus", frameId: f.id }]);
+        if (kind === "task") {
+          if (answer) hub.answers.set(f.id, { answer, label: answerLabel });
+          hub.onTask?.(f.id, answer ? (answerLabel ?? "Final answer") : undefined);
+        }
         return ok(`frame ${f.id} (${kind}) is open`);
       }),
   );

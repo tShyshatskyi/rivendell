@@ -88,6 +88,33 @@ describe("server", () => {
     expect(status).toBe(403);
   });
 
+  it("checks a typed final answer instantly", async () => {
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`);
+    const msgs: { t: string; [k: string]: unknown }[] = [];
+    ws.on("message", (d) => {
+      const m = JSON.parse(d.toString());
+      msgs.push(m);
+      if (m.t === "board") ws.send(JSON.stringify({ t: "board_ack", reqId: m.reqId }));
+    });
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ t: "start", topic: "multiplier" }));
+    await new Promise((r) => setTimeout(r, 100));
+    const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+    const rpc = (id: number, method: string, params: unknown) =>
+      fetch(`${srv.url}/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }) }).then((r) => r.text());
+    await rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } });
+    await rpc(2, "tools/call", { name: "board_new_frame", arguments: { kind: "task", title: "k", answer: "5", answerLabel: "k =" } });
+    await new Promise((r) => setTimeout(r, 100));
+    const task = msgs.find((m) => m.t === "task");
+    expect(task).toMatchObject({ t: "task", answerLabel: "k =" });
+
+    ws.send(JSON.stringify({ t: "action", action: "check", frameId: task!.frameId, confidence: 2, answer: "1/(1-0.8)" }));
+    await new Promise((r) => setTimeout(r, 100));
+    const quick = msgs.find((m) => m.t === "chat" && (m.event as { kind: string }).kind === "quick");
+    expect(quick).toMatchObject({ event: { kind: "quick", verdict: "correct" } });
+    ws.close();
+  });
+
   it("rejects non-POST on /mcp", async () => {
     const r = await fetch(`${srv.url}/mcp`);
     expect(r.status).toBe(405);
