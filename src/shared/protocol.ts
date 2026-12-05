@@ -1,0 +1,34 @@
+// Messages between the Rivendell server and the browser, and board operations.
+
+export type FrameKind = "explain" | "task" | "feedback";
+
+export type BoardOp =
+  | { op: "frame"; id: string; kind: FrameKind; title: string; x: number; y: number; w: number; h: number }
+  | { op: "elements"; frameId: string; skeleton: unknown[] }
+  | { op: "image"; frameId: string; id: string; svg: string; x: number; y: number; w: number; h: number }
+  | { op: "mermaid"; frameId: string; code: string; x: number; y: number }
+  | { op: "focus"; frameId: string }
+  | { op: "clear"; frameId: string };
+
+export type LessonAction = "check" | "hint" | "rephrase" | "disagree" | "next";
+
+export type ChatEvent =
+  | { kind: "agent_text"; id: string; text: string }
+  | { kind: "tool"; id: string; title: string; status: string }
+  | { kind: "user"; text: string }
+  | { kind: "error"; text: string };
+
+export type AgentStatus = "idle" | "starting" | "ready" | "busy" | "error";
+
+export type ServerMsg =
+  | { t: "board"; reqId: string; ops: BoardOp[] }
+  | { t: "snapshot_req"; reqId: string; frameId: string }
+  | { t: "chat"; event: ChatEvent }
+  | { t: "status"; agent: AgentStatus; detail?: string };
+
+export type ClientMsg =
+  | { t: "board_ack"; reqId: string; error?: string }
+  | { t: "snapshot"; reqId: string; pngBase64?: string; error?: string }
+  | { t: "user"; text: string }
+  | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4 }
+  | { t: "start"; topic: string };
