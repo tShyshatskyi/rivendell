@@ -27,6 +27,28 @@ const MIME: Record<string, string> = {
   ".md": "text/markdown; charset=utf-8",
 };
 
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** Only this machine's own pages may talk to the server (blocks DNS rebinding and other websites). */
+export function isLocalHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false;
+  try {
+    return LOCAL_HOSTS.has(new URL(`http://${hostHeader}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true; // non-browser clients (tests, scripts) send no Origin
+  try {
+    const u = new URL(origin);
+    return (u.protocol === "http:" || u.protocol === "https:") && LOCAL_HOSTS.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export type ServerOptions = { port?: number; dev?: boolean; startAgent?: boolean };
 
 export async function startServer(opts: ServerOptions = {}): Promise<{ url: string; close(): Promise<void> }> {
@@ -112,6 +134,10 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
 
   let vite: import("vite").ViteDevServer | null = null;
   const server = http.createServer(async (req, res) => {
+    if (!isLocalHost(req.headers.host) || !isAllowedOrigin(req.headers.origin)) {
+      res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden");
+      return;
+    }
     const u = new URL(req.url ?? "/", "http://localhost");
     if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
     if (u.pathname === "/api/courses") {
@@ -150,6 +176,11 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
   server.on("upgrade", (req, socket, head) => {
     const u = new URL(req.url ?? "/", "http://localhost");
     if (u.pathname !== "/ws") return; // Vite HMR handles its own upgrades
+    if (!isLocalHost(req.headers.host) || !isAllowedOrigin(req.headers.origin)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
   });
   wss.on("connection", (ws: WebSocket) => {

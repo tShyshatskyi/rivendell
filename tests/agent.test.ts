@@ -23,6 +23,20 @@ describe("decidePermission", () => {
   });
 });
 
+describe("decidePermission with paths", () => {
+  const roots = [path.resolve("/lib/courses/macro"), path.resolve("/kse/Macro")];
+  it("allows reading inside the lesson folders", () => {
+    expect(decidePermission("Read", { file_path: path.resolve("/kse/Macro/Week 3/L5.pdf") }, roots)).toBe("allow");
+    expect(decidePermission("Glob", { path: path.resolve("/lib/courses/macro") }, roots)).toBe("allow");
+    expect(decidePermission("Grep", { pattern: "IS" }, roots)).toBe("allow"); // no path = cwd
+  });
+  it("denies reading anywhere else", () => {
+    expect(decidePermission("Read", { file_path: path.resolve("/Users/me/.ssh/id_rsa") }, roots)).toBe("deny");
+    expect(decidePermission("Read", { file_path: path.resolve("/kse/Macro/../Other/x.pdf") }, roots)).toBe("deny");
+    expect(decidePermission("Read", {}, roots)).toBe("deny");
+  });
+});
+
 describe("toChatEvents", () => {
   it("maps text chunks to agent_text with the turn id", () => {
     const ev = toChatEvents({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Hi" } } as never, "t1");

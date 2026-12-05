@@ -66,6 +66,28 @@ describe("server", () => {
     ws.close();
   });
 
+  it("refuses websocket connections from other websites", async () => {
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: "https://evil.example" } });
+    const result = await new Promise<string>((resolve) => {
+      ws.once("open", () => resolve("open"));
+      ws.once("error", () => resolve("refused"));
+      ws.once("unexpected-response", () => resolve("refused"));
+    });
+    expect(result).toBe("refused");
+    const own = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+    expect(await new Promise((r) => own.once("open", () => r("open")))).toBe("open");
+    own.close();
+  });
+
+  it("refuses requests for a foreign Host (DNS rebinding)", async () => {
+    const http = await import("node:http");
+    const u = new URL(srv.url);
+    const status = await new Promise<number>((resolve) => {
+      http.get({ host: u.hostname, port: u.port, path: "/api/courses", headers: { host: "evil.example" } }, (res) => resolve(res.statusCode ?? 0));
+    });
+    expect(status).toBe(403);
+  });
+
   it("rejects non-POST on /mcp", async () => {
     const r = await fetch(`${srv.url}/mcp`);
     expect(r.status).toBe(405);

@@ -74,7 +74,8 @@ export class AgentSession extends EventEmitter {
         .onRequest("session/request_permission", async ({ params }) => {
           const meta = params.toolCall?._meta as { claudeCode?: { toolName?: string } } | undefined;
           const name = meta?.claudeCode?.toolName ?? (params.toolCall?.title ?? "").split(" ")[0];
-          const decision = decidePermission(name);
+          const roots = [this.opts.cwd, ...(this.opts.additionalDirectories ?? [])];
+          const decision = decidePermission(name, (params.toolCall?.rawInput ?? {}) as Record<string, unknown>, roots);
           const wanted = decision === "allow" ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
           const opt = params.options.find((o) => wanted.includes(o.kind));
           if (!opt) return { outcome: { outcome: "cancelled" } };
