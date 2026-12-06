@@ -61,7 +61,19 @@ function niceTicks(min: number, max: number, count = 5): number[] {
 
 type Anchor = "start" | "middle" | "end";
 type Box = { x0: number; y0: number; x1: number; y1: number };
-type Label = { text: string; size: number; bold?: boolean; color: string; tries: [number, number, Anchor][] };
+type Label = { text: string; size: number; bold?: boolean; color: string; tries: [number, number, Anchor][]; fits?: (b: Box) => boolean };
+
+/** A drawn line as small boxes, so labels can keep clear of it. */
+function lineBoxes(x1: number, y1: number, x2: number, y2: number, pad = 2): Box[] {
+  const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4));
+  const out: Box[] = [];
+  for (let i = 0; i < n; i++) {
+    const ax = x1 + ((x2 - x1) * i) / n, ay = y1 + ((y2 - y1) * i) / n;
+    const bx = x1 + ((x2 - x1) * (i + 1)) / n, by = y1 + ((y2 - y1) * (i + 1)) / n;
+    out.push({ x0: Math.min(ax, bx) - pad, x1: Math.max(ax, bx) + pad, y0: Math.min(ay, by) - pad, y1: Math.max(ay, by) + pad });
+  }
+  return out;
+}
 
 /** Rough text width: the board shows plots as images, where the font is a system sans (about 0.6 em a character). */
 const textW = (text: string, size: number) => text.length * size * 0.6;
@@ -83,7 +95,7 @@ function placeLabels(labels: Label[], taken: Box[], width: number, height: numbe
     for (const [x, y, a] of l.tries) {
       const box = boxOf(l.text, l.size, x, y, a);
       const outside = box.x0 < 0 || box.y0 < 0 || box.x1 > width || box.y1 > height;
-      const cost = (outside ? 1e6 : 0) + taken.filter((t) => hits(t, box)).length;
+      const cost = (outside ? 1e6 : 0) + (l.fits && !l.fits(box) ? 1000 : 0) + taken.filter((t) => hits(t, box)).length;
       if (!best || cost < best.cost) best = { x, y, a, box, cost };
       if (cost === 0) break;
     }
@@ -135,6 +147,8 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
   const ph = height - m.t - m.b;
   const sx = (x: number) => m.l + ((x - x0) / (x1 - x0)) * pw;
   const sy = (y: number) => m.t + ph - ((y - y0) / (y1 - y0)) * ph;
+  const ix = (px: number) => x0 + ((px - m.l) / pw) * (x1 - x0);
+  const iy = (py: number) => y0 + ((m.t + ph - py) / ph) * (y1 - y0);
   const r = (n: number) => n.toFixed(1);
 
   const curves = (spec.curves ?? []).map((c, i) => ({ ...c, f: compileExpr(c.expr), color: c.color ?? PALETTE[i % PALETTE.length] }));
@@ -157,13 +171,24 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
       const color = s.color ?? "#74c0fc";
       parts.push(`<polygon clip-path="url(#plot)" points="${pts.join(" ")}" fill="${color}" fill-opacity="0.35" stroke="none"/>`);
       if (s.label) {
-        const mx = (s.from + s.to) / 2;
-        const my = (evalAt(s.f, mx) + evalAt(s.g, mx)) / 2;
-        if (Number.isFinite(my)) {
-          const tries: [number, number, Anchor][] = [];
-          for (let k = 0; k <= 6; k++) for (const sgn of k ? [1, -1] : [1]) tries.push([sx(mx), sy(my) + 5 + sgn * k * 12, "middle"]);
-          labels.push({ text: s.label, size: 15, color: "#343a40", tries });
+        // try spots spread over the area, roomiest first; the name must sit wholly inside the area
+        const tries: [number, number, Anchor][] = [];
+        for (const fx of [0.33, 0.25, 0.42, 0.5, 0.18, 0.6, 0.12, 0.7, 0.8]) {
+          const x = s.from + (s.to - s.from) * fx;
+          const a = evalAt(s.f, x);
+          const b = evalAt(s.g, x);
+          if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+          for (const fy of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) tries.push([sx(x), sy(Math.min(a, b) + Math.abs(a - b) * fy) + 5, "middle"]);
         }
+        const inside = (bx: Box) =>
+          [bx.x0, (bx.x0 + bx.x1) / 2, bx.x1].every((px) => {
+            const x = ix(px);
+            if (x < Math.min(s.from, s.to) || x > Math.max(s.from, s.to)) return false;
+            const a = evalAt(s.f, x);
+            const b = evalAt(s.g, x);
+            return Math.min(a, b) <= iy(bx.y1) && iy(bx.y0) <= Math.max(a, b);
+          });
+        if (tries.length) labels.push({ text: s.label, size: 15, color: "#343a40", tries, fits: inside });
       }
     }
   }
@@ -197,14 +222,19 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
     let d = "";
     let pen = false;
     let last: [number, number] | null = null;
+    let prev: [number, number] | null = null;
     for (let i = 0; i <= SAMPLES; i++) {
       const x = d0 + ((d1 - d0) * i) / SAMPLES;
       const y = evalAt(c.f, x);
       if (!Number.isFinite(y) || y > y1 + ySpan || y < y0 - ySpan) {
         pen = false;
+        prev = null;
         continue;
       }
       d += `${pen ? "L" : "M"}${r(sx(x))},${r(sy(y))}`;
+      const here: [number, number] = [sx(x), sy(y)];
+      if (prev && y >= y0 && y <= y1) taken.push(...lineBoxes(prev[0], prev[1], here[0], here[1]));
+      prev = here;
       pen = true;
       if (y >= y0 && y <= y1) last = [x, y];
     }
@@ -216,6 +246,7 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
   for (const s of spec.segments ?? []) {
     const dash = s.dashed ? ` stroke-dasharray="6 5"` : "";
     parts.push(`<line x1="${r(sx(s.from[0]))}" y1="${r(sy(s.from[1]))}" x2="${r(sx(s.to[0]))}" y2="${r(sy(s.to[1]))}" stroke="#495057" stroke-width="2"${dash}/>`);
+    taken.push(...lineBoxes(sx(s.from[0]), sy(s.from[1]), sx(s.to[0]), sy(s.to[1])));
     if (s.label) labels.push({ text: s.label, size: 14, color: "#495057", tries: beside(sx(s.to[0]), sy(s.to[1]) + 4, 14) });
   }
 
@@ -225,6 +256,7 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
     if (p.guides) {
       parts.push(`<line x1="${r(px)}" y1="${r(py)}" x2="${r(px)}" y2="${r(ay)}" stroke="#868e96" stroke-dasharray="5 4"/>`);
       parts.push(`<line x1="${r(px)}" y1="${r(py)}" x2="${r(ax)}" y2="${r(py)}" stroke="#868e96" stroke-dasharray="5 4"/>`);
+      taken.push(...lineBoxes(px, py, px, ay, 1), ...lineBoxes(px, py, ax, py, 1));
     }
     parts.push(`<circle cx="${r(px)}" cy="${r(py)}" r="5" fill="#212529"/>`);
     taken.push({ x0: px - 6, x1: px + 6, y0: py - 6, y1: py + 6 });
