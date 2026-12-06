@@ -22,6 +22,11 @@ Courses are the folders of the materials root: `RIVENDELL_MATERIALS`, or by defa
 `kse-moodle-sync` skill (`~/.kse-moodle-sync.json`). The tutor reads PDFs itself (no extra tools needed),
 shows lecture slides on the board, and uses `*_answers.pdf` only as reference solutions (never shown).
 
+### Less waiting
+- **Instant answer check.** When a task has one numeric or algebraic final answer, the chat shows an answer box; pressing Check compares your answer with the tutor's (equal forms count: `0.5` = `1/2`, `2x+2` = `2(x+1)`) before the tutor's step-by-step review arrives.
+- **Wait cards.** If the tutor works for more than 3 s, the chat shows a flashcard from this lesson (the tutor writes them as it teaches; saved in the course folder as `cards.json`), or, right after Check, asks where you think your mistake is. Your guess is passed to the tutor.
+- **Prepared next step.** While you solve a task, a helper session draws the next explanation and task in advance, so Next shows them at once. It uses extra subscription usage; turn it off with `RIVENDELL_PREFETCH=0`.
+
 ## Live check
 `npx tsx scripts/e2e-lesson.ts --course "<course folder>"` runs a real lesson in headless Chrome
 (set `CHROME_PATH` if Chrome is elsewhere) and saves screenshots and a timing log to `.superpowers/e2e/`.
