@@ -28,6 +28,14 @@ const deps: ApplyDeps = {
   pdfPage: renderPdfPage,
 };
 
+/** Text sizes are measured when elements are made; measured in a fallback font they come out too narrow and the
+ *  handwriting is cut off. Load the board fonts (Latin and Cyrillic) once before the first measurement. */
+let fontsReady: Promise<unknown> | null = null;
+const boardFonts = () =>
+  (fontsReady ??= Promise.all(["20px Excalifont", "20px Xiaolai", "20px Virgil"].map((f) => document.fonts.load(f, "Aa Чч Її")))
+    .then(() => document.fonts.ready)
+    .catch(() => undefined));
+
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -60,6 +68,7 @@ export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame
       // ops are applied strictly in order
       const run = chain.current.then(async () => {
         const a = await whenReady();
+        await boardFonts();
         const scene: Scene = {
           elements: a.getSceneElementsIncludingDeleted() as unknown as El[],
           files: a.getFiles() as unknown as Record<string, FileData>,

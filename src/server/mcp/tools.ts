@@ -36,32 +36,29 @@ async function guarded(fn: () => Promise<Result>): Promise<Result> {
 const TEXT_SIZE = { s: 20, m: 28, l: 40 } as const;
 const COLORS = { red: "#e03131", green: "#2f9e44", orange: "#f08c00", blue: "#1971c2", black: "#1e1e1e" } as const;
 
-/** Wrap text to lines of at most `max` characters (keeps existing newlines). */
-export function wrap(text: string, max: number): string {
-  return text
-    .split("\n")
-    .map((line) => {
-      const words = line.split(/\s+/);
-      const out: string[] = [];
-      let cur = "";
-      for (const w of words) {
-        if (cur && (cur + " " + w).length > max) {
-          out.push(cur);
-          cur = w;
-        } else cur = cur ? cur + " " + w : w;
-      }
-      out.push(cur);
-      return out.join("\n");
-    })
-    .join("\n");
+/** Width of a line in the board's handwriting font, slightly generous: capitals are much wider than small letters. */
+export function lineWidth(line: string, fontSize: number): number {
+  let w = 0;
+  for (const ch of line) w += fontSize * (/\p{Lu}/u.test(ch) ? 0.7 : /[\s.,:;'!|]/.test(ch) ? 0.35 : 0.57);
+  return w;
 }
 
-function textBox(text: string, fontSize: number, maxWidth: number) {
-  const charW = fontSize * 0.55;
-  const wrapped = wrap(text, Math.max(10, Math.floor(maxWidth / charW)));
-  const lines = wrapped.split("\n");
-  const w = Math.min(maxWidth, Math.max(...lines.map((l) => l.length)) * charW + 10);
-  const h = lines.length * fontSize * 1.3;
+export function textBox(text: string, fontSize: number, maxWidth: number) {
+  const out: string[] = [];
+  for (const para of text.split("\n")) {
+    let cur = "";
+    for (const word of para.split(/\s+/)) {
+      const next = cur ? cur + " " + word : word;
+      if (cur && lineWidth(next, fontSize) > maxWidth) {
+        out.push(cur);
+        cur = word;
+      } else cur = next;
+    }
+    out.push(cur);
+  }
+  const wrapped = out.join("\n");
+  const w = Math.min(maxWidth, Math.max(...out.map((l) => lineWidth(l, fontSize))) + 10);
+  const h = out.length * fontSize * 1.3;
   return { wrapped, w, h };
 }
 
