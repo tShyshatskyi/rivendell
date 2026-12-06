@@ -111,3 +111,15 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .ent-status { font-size: 12.5px; color: var(--muted); }
 .ent-strip.mood-think .ent-status { color: var(--moss); }
 .ent-strip.mood-joy .ent-status { color: var(--gold); font-weight: 600; }
+
+.side-switch { background: transparent; color: var(--parchment); border-color: var(--forest-2); font-size: 16px; padding: 4px 10px; }
+.side-switch:hover:not(:disabled) { border-color: var(--parchment); }
+.main.chat-right { flex-direction: row-reverse; }
+.main.chat-right .chat { border-right: 0; border-left: 1px solid var(--line); }
+
+@media (max-width: 900px) {
+  .topbar { flex-wrap: wrap; gap: 8px; }
+  .topic { order: 3; flex-basis: 100%; max-width: none; }
+  .topic select { max-width: 140px; }
+  .chat { width: 300px; min-width: 260px; }
+}

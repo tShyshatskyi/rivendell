@@ -7,6 +7,9 @@ import { WaitCard, type Flashcard } from "./wait/WaitCard";
 import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
+import { readPref, writePref } from "./prefs";
+
+type Side = "left" | "right";
 
 const WAIT_DELAY_MS = 3000;
 
@@ -38,7 +41,19 @@ export function App() {
   const [lastInputAt, setLastInputAt] = useState(() => Date.now());
   const [joyUntil, setJoyUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const [entCollapsed, setEntCollapsed] = useState(false);
+  const [entCollapsed, setEntCollapsed] = useState(() => readPref(localStorage, "rivendell.entCollapsed", ["0", "1"] as const, "0") === "1");
+  const [chatSide, setChatSide] = useState<Side>(() => readPref(localStorage, "rivendell.chatSide", ["left", "right"] as const, "left"));
+  const switchSide = () =>
+    setChatSide((s) => {
+      const next: Side = s === "left" ? "right" : "left";
+      writePref(localStorage, "rivendell.chatSide", next);
+      return next;
+    });
+  const toggleEnt = () =>
+    setEntCollapsed((c) => {
+      writePref(localStorage, "rivendell.entCollapsed", c ? "0" : "1");
+      return !c;
+    });
   const prevStatus = useRef<AgentStatus>("idle");
   const itemsRef = useRef<ChatItem[]>([]);
   itemsRef.current = items;
@@ -183,6 +198,9 @@ export function App() {
             Start lesson
           </button>
         </form>
+        <button className="side-switch" type="button" onClick={switchSide} title="Move the chat to the other side" aria-label="Move the chat to the other side">
+          ⇄
+        </button>
         <div className={`status ${online ? status : "offline"}`} title={detail}>
           <span className="dot" />
           {online ? STATUS_TEXT[status] : "Reconnecting…"}
@@ -193,7 +211,7 @@ export function App() {
           )}
         </div>
       </header>
-      <main className="main">
+      <main className={`main ${chatSide === "right" ? "chat-right" : ""}`}>
         <Chat
           items={items}
           status={status}
@@ -204,7 +222,7 @@ export function App() {
               awayDays={ent.awayDays}
               asleepFromAway={asleepFromAway}
               collapsed={entCollapsed}
-              onToggle={() => setEntCollapsed((c) => !c)}
+              onToggle={toggleEnt}
             />
           }
           hasTask={taskFrame !== null}
