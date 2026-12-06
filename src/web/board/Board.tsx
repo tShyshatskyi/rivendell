@@ -178,8 +178,15 @@ export function Board({
           if (op.op === "focus") {
             const frame = next.elements.find((e) => e.id === op.frameId);
             if (frame) {
+              // with the frame it belongs to, when both fit at a zoom still good for writing (≥ 0.6): on a big
+              // screen, yes; on a tablet, just this frame, large
+              const other = op.alsoShow ? next.elements.find((e) => e.id === op.alsoShow) : undefined;
+              const both = other ? [frame, other] : [frame];
+              const span = Math.max(...both.map((e) => e.x + e.width)) - Math.min(...both.map((e) => e.x));
+              const fitZoom = (0.95 * (a.getAppState().width - 260)) / span;
+              const target = other && fitZoom >= 0.6 ? both : frame;
               // keep the frame clear of the toolbar (top) and the pen style panel (left)
-              a.scrollToContent(frame as never, {
+              a.scrollToContent(target as never, {
                 fitToViewport: true,
                 viewportZoomFactor: 0.95,
                 animate: true,

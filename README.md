@@ -252,8 +252,9 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
 You can check more than tasks:
 
 - **Check with no task open** checks whatever you wrote on the board since the last check.
-- **✎ My space** opens an empty frame of your own. Explain your reasoning or try your own example, then press
-  **Check**.
+- **✎ My space** opens an empty frame of your own, left of the frame you're on (the tutor's feedback goes on the
+  right). Explain your reasoning or try your own example, then press **Check**. Pressed again, it takes you back to
+  the same space.
 - **Answer** next to Send marks a chat message as your answer. The tutor checks it like work on the board.
 
 ### 6. Hints and other buttons
@@ -339,7 +340,7 @@ Read and talk on the PC, write with a pen on a tablet (any tablet or 2-in-1 with
    or choose **Use it as the board only** in its Settings.
 4. Now:
    - **the tablet** is the board, with **Check / Hint / My space / Next** at the side and the tutor's latest words at
-     the bottom;
+     the bottom (tap them to read the whole message). **⛶** next to ⚙ puts the board on the whole screen;
    - **the PC** shows the chat, the plan, the task card and a live copy of the board.
 5. Close the page on the tablet, and the board comes back to the PC with everything you wrote.
 

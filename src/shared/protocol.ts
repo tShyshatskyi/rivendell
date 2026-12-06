@@ -9,7 +9,8 @@ export type BoardOp =
   | { op: "image"; frameId: string; id: string; svg: string; x: number; y: number; w: number; h: number }
   | { op: "mermaid"; frameId: string; code: string; x: number; y: number }
   | { op: "pdf"; frameId: string; id: string; url: string; page: number; x: number; y: number; w: number; h: number }
-  | { op: "focus"; frameId: string }
+  /** Move the camera to a frame; `alsoShow`: keep that frame in view too when both fit at a size good for writing. */
+  | { op: "focus"; frameId: string; alsoShow?: string }
   /** Move everything at or below fromY down by dy (an earlier frame grew). */
   | { op: "shift"; fromY: number; dy: number }
   /** Put a saved scene on the board (continuing a saved practice). */

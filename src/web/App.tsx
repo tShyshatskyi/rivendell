@@ -495,9 +495,23 @@ export function App() {
             />
           )}
           {role === "board" && (
-            <button type="button" className={`board-settings ${railSide}`} onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
-              ⚙
-            </button>
+            <div className={`board-corner ${railSide}`}>
+              {canFullscreen && (
+                <button
+                  type="button"
+                  className="board-settings"
+                  onClick={() => void toggleFullscreen(document)}
+                  title={fullscreen ? "Leave full screen" : "Full screen: just the board"}
+                  aria-label={fullscreen ? "Leave full screen" : "Full screen"}
+                  aria-pressed={fullscreen}
+                >
+                  {fullscreen ? "⤡" : "⛶"}
+                </button>
+              )}
+              <button type="button" className="board-settings" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
+                ⚙
+              </button>
+            </div>
           )}
           {role === "desk" && <div className="desk-note">✎ You write on the tablet · this is a live copy</div>}
           {role === "board" && card?.choices && card.picked === undefined && (

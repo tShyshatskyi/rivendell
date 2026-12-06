@@ -1,5 +1,6 @@
 // Decides where frames and their content go on the infinite board, so the agent never has to think in coordinates.
-// Frames stack top to bottom like a notebook; feedback sits to the right of its task. Each frame is as big as
+// Frames stack top to bottom like a notebook; feedback sits to the right of its task, the student's own space to the
+// left of the frame they were on (and the feedback on that space further left). Each frame is as big as
 // what it holds (a task also gets room to write). When an earlier frame grows, everything below moves down.
 import type { BoardOp, FrameKind } from "../shared/protocol";
 
@@ -18,6 +19,8 @@ export type Frame = {
   rowH: number;
   /** Right edge of the content so far (relative to the frame). */
   right: number;
+  /** Content wraps at this width instead of FLOW_W (a frame that must not grow into its neighbour). */
+  wrapW?: number;
 };
 
 /** Content wraps at this width. */
@@ -68,12 +71,39 @@ export class FrameLayout {
     return f;
   }
 
-  /** The feedback frame to the right of a task frame (created on first use). */
+  /** The feedback frame to the right of a task frame, or to the left of a space (created on first use). */
   feedbackFor(taskId: string): Frame {
     const existing = this.frames.find((f) => f.kind === "feedback" && f.forTask === taskId);
     if (existing) return existing;
     const t = this.mustGet(taskId);
-    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "feedback", title: `Feedback: ${t.title}`, forTask: taskId, x: t.x + t.w + GAP, y: t.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
+    const left = t.kind === "space" && t.forTask !== undefined;
+    const f: Frame = {
+      id: `${this.prefix}f${++this.seq}`,
+      kind: "feedback",
+      title: `Feedback: ${t.title}`,
+      forTask: taskId,
+      x: left ? t.x - GAP - MIN_W.feedback : t.x + t.w + GAP,
+      y: t.y,
+      w: 0,
+      h: 0,
+      cx: PAD,
+      cy: PAD,
+      rowH: 0,
+      right: 0,
+      ...(left ? { wrapW: MIN_W.feedback } : {}),
+    };
+    this.frames.push(f);
+    this.fit(f);
+    return f;
+  }
+
+  /** The student's own space beside a frame, on its left (the same one when asked again). */
+  spaceFor(anchorId: string): Frame {
+    const existing = this.frames.find((f) => f.kind === "space" && f.forTask === anchorId);
+    if (existing) return existing;
+    const a = this.mustGet(anchorId);
+    const w = MIN_W.space;
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "space", title: "My space: explain your thinking", forTask: anchorId, x: a.x - GAP - w, y: a.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0, wrapW: w };
     this.frames.push(f);
     this.fit(f);
     return f;
@@ -82,7 +112,7 @@ export class FrameLayout {
   /** Reserve a w×h box inside a frame; returns its absolute top-left corner. */
   place(frameId: string, w: number, h: number): { x: number; y: number } {
     const f = this.mustGet(frameId);
-    if (f.cx > PAD && f.cx + w > FLOW_W - PAD) {
+    if (f.cx > PAD && f.cx + w > (f.wrapW ?? FLOW_W) - PAD) {
       f.cx = PAD;
       f.cy += f.rowH + PAD;
       f.rowH = 0;

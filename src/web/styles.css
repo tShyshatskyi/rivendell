@@ -355,18 +355,21 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 .rail-ask { font-size: 13px; color: var(--muted, #6b6b6b); text-align: center; }
 .rail-words {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5;
-  max-width: min(640px, 70%); max-height: 3.2em; overflow: hidden; text-align: left;
+  max-width: min(680px, 64%); overflow: hidden; text-align: left;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
   padding: 8px 14px; font-size: 14px; line-height: 1.45; border-radius: 14px;
   background: #23402b; color: #fff; border: 0; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18); cursor: pointer;
 }
-.rail-words.open { max-height: 45vh; overflow: auto; white-space: pre-wrap; }
+.rail-words.open { display: block; -webkit-line-clamp: unset; line-clamp: none; max-height: 50vh; overflow: auto; white-space: pre-wrap; }
+.rail-words .rail-more { opacity: 0.7; margin-left: 6px; font-size: 12px; }
 .rail-who { font-weight: 700; margin-right: 8px; color: #b9d8a6; }
+.board-corner { position: absolute; bottom: 70px; z-index: 5; display: flex; gap: 8px; }
+.board-corner.left { left: 10px; }
+.board-corner.right { right: 10px; }
 .board-settings {
-  position: absolute; bottom: 14px; z-index: 5; width: 44px; height: 44px; border-radius: 12px;
-  border: 1px solid var(--line); background: rgba(253, 252, 248, 0.94); font-size: 18px;
+  width: 48px; height: 48px; border-radius: 12px; padding: 0;
+  border: 1px solid var(--line); background: rgba(253, 252, 248, 0.94); font-size: 20px; touch-action: manipulation;
 }
-.board-settings.left { left: 10px; bottom: 70px; }
-.board-settings.right { right: 10px; bottom: 70px; }
 /* on the left, keep clear of the pen styles panel at the top */
 .board-rail.left { top: auto; bottom: 124px; transform: none; }
 .board-rail .rail-side { min-height: 36px; font-size: 14px; }

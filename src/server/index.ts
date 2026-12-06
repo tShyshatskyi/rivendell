@@ -553,11 +553,16 @@ export async function startServer(
         return;
       }
       case "my_space": {
-        // a frame of the student's own, under everything: they explain their thinking there, then press Check
+        // a frame of the student's own, left of the frame they were on (the tutor's feedback is on the right): they
+        // explain their thinking there, then press Check. Pressed again, it takes them back to the same space.
         if (!lessonMsg) return;
-        const f = hub.layout.newFrame("space", "My space: explain your thinking");
+        const anchor = [...hub.layout.all()].reverse().find((x) => x.kind === "task" || x.kind === "explain");
+        const known = anchor ? hub.layout.all().find((x) => x.kind === "space" && x.forTask === anchor.id) : undefined;
+        const f = anchor ? hub.layout.spaceFor(anchor.id) : hub.layout.newFrame("space", "My space: explain your thinking");
+        const focus: BoardOp = { op: "focus", frameId: f.id, ...(anchor ? { alsoShow: anchor.id } : {}) };
+        const ops: BoardOp[] = known ? [focus] : [{ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h }, focus];
         void hub
-          .apply(withLayout(hub, [{ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h }, { op: "focus", frameId: f.id }]))
+          .apply(withLayout(hub, ops))
           .then(() => send({ t: "task", frameId: f.id }))
           .catch((e: Error) => pushChat({ kind: "error", text: `Couldn't open your space: ${e.message}` }));
         return;
