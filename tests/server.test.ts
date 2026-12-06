@@ -162,6 +162,7 @@ describe("server", () => {
       port: 0,
       dev: false,
       startAgent: false,
+      remoteHost: null,
       prepAgent: (mcpUrl) => ({
         start: async () => {},
         stop: () => {},

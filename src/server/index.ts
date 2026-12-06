@@ -9,7 +9,8 @@ import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
-import { ensureCourse, slugify } from "./library";
+import { ensureCourse, libraryRoot, slugify } from "./library";
+import { DeviceStore, type Device } from "./devices";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
@@ -34,6 +35,43 @@ const MIME: Record<string, string> = {
 
 export { isAllowedOrigin, isLocalHost } from "./access";
 
+const COOKIE = "rv_device";
+const LOCAL_DEVICE = "this PC";
+
+function tokenOf(req: http.IncomingMessage): string {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === COOKIE) return v.join("=");
+  }
+  return "";
+}
+
+/** Reads a small JSON body (pairing, device names). */
+function readJson(req: http.IncomingMessage, limit = 4096): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error("too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+const json = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
+  res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
+
 /** Paths a remote device may load before it is paired: the app itself and the pairing call. */
 function isPublicPath(p: string): boolean {
   if (p === "/api/ping" || p === "/api/pair/claim") return true;
@@ -56,6 +94,9 @@ export async function startServer(
   const hub = new BoardHub();
   let remoteHost: string | null = opts.remoteHost ?? null;
   if (opts.remoteHost === undefined) void detectRemoteHost().then((h) => (remoteHost = h));
+  const devices = new DeviceStore(path.join(libraryRoot(), "devices.json"));
+  /** The device behind the browser socket, so removing a device can cut it off. */
+  let browserDevice: { id: string | null; name: string } | null = null;
   const accessOf = (req: http.IncomingMessage): Access =>
     classifyRequest({ host: req.headers.host, origin: req.headers.origin, forwarded: isForwarded(req.headers) }, remoteHost);
   let browser: WebSocket | null = null;
@@ -257,9 +298,48 @@ export async function startServer(
       res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden");
       return;
     }
-    if (access === "remote" && !isPublicPath(u.pathname)) {
+    const device: Device | null = access === "remote" ? devices.verify(tokenOf(req), Date.now()) : null;
+    if (access === "remote" && !device && !isPublicPath(u.pathname)) {
       res.writeHead(401, { "content-type": "text/plain" }).end("Pair this device first");
       return;
+    }
+    if (u.pathname === "/api/pair/start" && req.method === "POST") {
+      if (access !== "local") return void json(res, 403, { error: "Pair new devices from the PC" });
+      if (!remoteHost) return void json(res, 409, { error: "no-remote-host" });
+      const p = devices.startPairing(Date.now());
+      return void json(res, 200, { ...p, url: `https://${remoteHost}/pair#${p.code}` });
+    }
+    if (u.pathname === "/api/pair/claim" && req.method === "POST") {
+      let body: { code?: unknown; name?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { reason: "invalid" });
+      }
+      const r = devices.claim(String(body.code ?? ""), String(body.name ?? ""), Date.now());
+      if (!r.ok) return void json(res, 403, { reason: r.reason });
+      const cookie = `${COOKIE}=${r.token}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict`;
+      return void json(res, 200, { device: r.device }, { "set-cookie": cookie });
+    }
+    if (u.pathname === "/api/devices" && req.method === "GET") return void json(res, 200, devices.list());
+    if (u.pathname.startsWith("/api/devices/") && req.method === "DELETE") {
+      const id = decodeURIComponent(u.pathname.slice("/api/devices/".length));
+      if (!devices.remove(id)) return void json(res, 404, { error: "unknown device" });
+      if (browserDevice?.id === id) browser?.close(4003, "device removed");
+      res.writeHead(204).end();
+      return;
+    }
+    if (u.pathname === "/api/remote" && req.method === "GET") {
+      let serving = false;
+      if (remoteHost) {
+        try {
+          const r = await fetch(`https://${remoteHost}/api/ping`, { signal: AbortSignal.timeout(3000) });
+          serving = (await r.text()) === "rivendell";
+        } catch {
+          serving = false;
+        }
+      }
+      return void json(res, 200, { host: remoteHost, serving, here: access === "local" ? LOCAL_DEVICE : device?.name });
     }
     if (u.pathname === "/api/ping") {
       res.writeHead(200, { "content-type": "text/plain" }).end("rivendell");
@@ -310,16 +390,20 @@ export async function startServer(
   server.on("upgrade", (req, socket, head) => {
     const u = new URL(req.url ?? "/", "http://localhost");
     if (u.pathname !== "/ws") return; // Vite HMR handles its own upgrades
-    if (accessOf(req) !== "local") {
+    const access = accessOf(req);
+    const device = access === "remote" ? devices.verify(tokenOf(req), Date.now()) : null;
+    if (access === "forbidden" || (access === "remote" && !device)) {
       socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
       socket.destroy();
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
+    const who = device ? { id: device.id, name: device.name } : { id: null, name: LOCAL_DEVICE };
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, who));
   });
-  wss.on("connection", (ws: WebSocket) => {
+  wss.on("connection", (ws: WebSocket, who: { id: string | null; name: string }) => {
     browser?.close();
     browser = ws;
+    browserDevice = who;
     const detach = hub.attach(send);
     ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
     if (entMsg) ws.send(JSON.stringify(entMsg));
