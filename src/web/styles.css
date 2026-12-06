@@ -53,7 +53,7 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .main { flex: 1; display: flex; min-height: 0; }
 
 .chat {
-  width: 380px; min-width: 320px; display: flex; flex-direction: column;
+  width: var(--chat-w, 380px); min-width: 260px; flex-shrink: 0; display: flex; flex-direction: column;
   background: var(--parchment); border-right: 1px solid var(--line);
 }
 .chat-list { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -121,7 +121,6 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
   .topbar { flex-wrap: wrap; gap: 8px; }
   .topic { order: 3; flex-basis: 100%; max-width: none; }
   .topic select { max-width: 140px; }
-  .chat { width: 300px; min-width: 260px; }
 }
 
 .stopped { position: fixed; inset: 0; background: rgba(31, 61, 43, 0.55); display: grid; place-items: center; z-index: 50; }
@@ -158,3 +157,26 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 .styles-toggle:hover { background: #f3f1ea; }
+
+/* the border between chat and board: drag to resize */
+.chat-resizer {
+  flex: 0 0 8px; margin: 0 -4px; z-index: 6; cursor: col-resize; touch-action: none; position: relative; background: transparent;
+}
+.chat-resizer::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; border-radius: 2px;
+  transform: translate(-50%, -50%); background: var(--line, #d9d4c7); transition: background 0.15s, height 0.15s;
+}
+.chat-resizer:hover::after, .chat-resizer:focus-visible::after, .chat-resizer:active::after { background: var(--forest-2, #2f5d3a); height: 80px; }
+.chat-resizer:focus-visible { outline: none; }
+
+/* view modes: hide Rivendell's bar, browser full screen */
+.app.bar-hidden .topbar { display: none; }
+.view-pill {
+  position: absolute; z-index: 5; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px;
+  padding: 3px; border-radius: 999px; background: rgba(31, 61, 43, 0.85); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  opacity: 0.35; transition: opacity 0.2s;
+}
+.view-pill:hover, .view-pill:focus-within { opacity: 1; }
+.view-pill button { border: 0; background: transparent; color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.view-pill button:hover { background: rgba(255, 255, 255, 0.15); }
+@media (hover: none) { .view-pill { opacity: 0.8; } }

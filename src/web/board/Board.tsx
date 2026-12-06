@@ -1,5 +1,5 @@
 // The whiteboard: an Excalidraw canvas driven by server ops, and the source of snapshots.
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import "@excalidraw/excalidraw/index.css";
@@ -46,7 +46,7 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame(id: string): void }) {
+export function Board({ ref, onTaskFrame, children }: { ref: Ref<BoardHandle>; onTaskFrame(id: string): void; children?: ReactNode }) {
   const [api, setApi] = useState<Api | null>(null);
   const apiRef = useRef<Api | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -139,6 +139,7 @@ export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame
       >
         {stylesHidden ? "🎨 Styles" : "✕ Styles"}
       </button>
+      {children}
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
         initialData={{ appState: { viewBackgroundColor: "#fdfcf8", currentItemStrokeWidth: 1, currentItemRoughness: 0 } }}

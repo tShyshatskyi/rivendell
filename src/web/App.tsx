@@ -8,6 +8,9 @@ import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
 import { readPref, writePref } from "./prefs";
+import { ChatResizer } from "./ChatResizer";
+import { fullscreenSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from "./fullscreen";
+import { clampChatWidth, readChatWidth, writeChatWidth } from "./chatWidth";
 import { Settings } from "./settings/Settings";
 import { needsPairing } from "./settings/needsPairing";
 
@@ -46,6 +49,16 @@ export function App() {
   const [joyUntil, setJoyUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [entCollapsed, setEntCollapsed] = useState(() => readPref(localStorage, "rivendell.entCollapsed", ["0", "1"] as const, "0") === "1");
+  const [barHidden, setBarHidden] = useState(() => readPref(localStorage, "rivendell.barHidden", ["0", "1"] as const, "0") === "1");
+  const toggleBar = () =>
+    setBarHidden((h) => {
+      writePref(localStorage, "rivendell.barHidden", h ? "0" : "1");
+      return !h;
+    });
+  const canFullscreen = fullscreenSupported(document);
+  const [fullscreen, setFullscreen] = useState(() => isFullscreen(document));
+  useEffect(() => onFullscreenChange(document, () => setFullscreen(isFullscreen(document))), []);
+  const [chatWidth, setChatWidth] = useState(() => clampChatWidth(readChatWidth(localStorage), window.innerWidth));
   const [chatSide, setChatSide] = useState<Side>(() => readPref(localStorage, "rivendell.chatSide", ["left", "right"] as const, "left"));
   const switchSide = () =>
     setChatSide((s) => {
@@ -176,7 +189,7 @@ export function App() {
   };
 
   return (
-    <div className="app">
+    <div className={barHidden ? "app bar-hidden" : "app"}>
       <header className="topbar">
         <div className="brand">
           <span className="logo" aria-hidden>
@@ -209,6 +222,21 @@ export function App() {
         <button className="side-switch" type="button" onClick={switchSide} title="Move the chat to the other side" aria-label="Move the chat to the other side">
           ⇄
         </button>
+        <button className="side-switch" type="button" onClick={toggleBar} title="Hide this bar (more room for the board)" aria-label="Hide the top bar">
+          ▴
+        </button>
+        {canFullscreen && (
+          <button
+            className="side-switch"
+            type="button"
+            onClick={() => void toggleFullscreen(document)}
+            title={fullscreen ? "Leave full screen" : "Full screen: hide the browser"}
+            aria-label={fullscreen ? "Leave full screen" : "Full screen"}
+            aria-pressed={fullscreen}
+          >
+            {fullscreen ? "⤡" : "⛶"}
+          </button>
+        )}
         <button className="side-switch" type="button" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
           ⚙
         </button>
@@ -222,7 +250,7 @@ export function App() {
           )}
         </div>
       </header>
-      <main className={`main ${chatSide === "right" ? "chat-right" : ""}`}>
+      <main className={`main ${chatSide === "right" ? "chat-right" : ""}`} style={{ ["--chat-w" as string]: `${chatWidth}px` }}>
         <Chat
           items={items}
           status={status}
@@ -266,7 +294,21 @@ export function App() {
           }
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
-        <Board ref={board} onTaskFrame={setTaskFrame} />
+        <ChatResizer side={chatSide} width={chatWidth} onChange={setChatWidth} onDone={(w) => writeChatWidth(localStorage, w)} />
+        <Board ref={board} onTaskFrame={setTaskFrame}>
+          {barHidden && (
+            <div className="view-pill">
+              <button type="button" onClick={toggleBar} title="Show Rivendell's top bar">
+                ▾ Bar
+              </button>
+              {canFullscreen && (
+                <button type="button" onClick={() => void toggleFullscreen(document)} title={fullscreen ? "Leave full screen" : "Full screen: hide the browser too"}>
+                  {fullscreen ? "⤡ Exit full screen" : "⛶ Full screen"}
+                </button>
+              )}
+            </div>
+          )}
+        </Board>
       </main>
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} chatSide={chatSide} onSwitchSide={switchSide} />}
       {stopped && (
