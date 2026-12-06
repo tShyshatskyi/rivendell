@@ -82,6 +82,8 @@ export function Chat(props: {
   hasTask: boolean;
   answerLabel?: string;
   waitCard?: ReactNode;
+  /** Shown above the messages (the Ent). */
+  header?: ReactNode;
   onSend(text: string): void;
   onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string): void;
   onStop(): void;
@@ -110,6 +112,7 @@ export function Chat(props: {
 
   return (
     <div className="chat">
+      {props.header}
       <div className="chat-list" ref={listRef}>
         {props.items.length === 0 && (
           <div className="chat-empty">

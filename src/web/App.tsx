@@ -4,6 +4,9 @@ import { connect, type Connection } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
 import { WaitCard, type Flashcard } from "./wait/WaitCard";
+import { EntStrip } from "./ent/EntStrip";
+import { entMood, shouldCelebrate } from "./ent/mood";
+import { JOY_MS } from "./ent/sprites";
 
 const WAIT_DELAY_MS = 3000;
 
@@ -28,6 +31,42 @@ export function App() {
   const [answerLabel, setAnswerLabel] = useState<string | undefined>();
   const [wait, setWait] = useState<{ mode: "guess" | "card"; card: Flashcard | null } | null>(null);
   const lastWasCheck = useRef(false);
+
+  // the Ent: its stage, what it is doing, and when the student last did something
+  const [ent, setEnt] = useState({ stage: 5, awayDays: 0 });
+  const [asleepFromAway, setAsleepFromAway] = useState(false);
+  const [lastInputAt, setLastInputAt] = useState(() => Date.now());
+  const [joyUntil, setJoyUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [entCollapsed, setEntCollapsed] = useState(false);
+  const prevStatus = useRef<AgentStatus>("idle");
+  const itemsRef = useRef<ChatItem[]>([]);
+  itemsRef.current = items;
+  useEffect(() => {
+    if (shouldCelebrate(prevStatus.current, status, itemsRef.current)) {
+      const until = Date.now() + JOY_MS;
+      setJoyUntil(until);
+      setTimeout(() => setNow(Date.now()), JOY_MS + 20);
+    }
+    prevStatus.current = status;
+    setNow(Date.now());
+  }, [status]);
+  useEffect(() => {
+    const wake = () => {
+      setLastInputAt(Date.now());
+      setNow(Date.now());
+      setAsleepFromAway(false);
+    };
+    window.addEventListener("pointerdown", wake, true);
+    window.addEventListener("keydown", wake, true);
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => {
+      window.removeEventListener("pointerdown", wake, true);
+      window.removeEventListener("keydown", wake, true);
+      clearInterval(tick);
+    };
+  }, []);
+  const mood = entMood({ status, joyUntil, lastInputAt, asleepFromAway, now });
 
   // show a wait activity when the tutor has been busy for a few seconds
   useEffect(() => {
@@ -64,6 +103,10 @@ export function App() {
           break;
         case "chat":
           setItems((it) => reduceChat(it, m.event));
+          break;
+        case "ent":
+          setEnt({ stage: m.stage, awayDays: m.awayDays });
+          setAsleepFromAway(m.awayDays >= 2);
           break;
         case "card":
           setWait(m.card ? { mode: "card", card: m.card } : null);
@@ -154,6 +197,16 @@ export function App() {
         <Chat
           items={items}
           status={status}
+          header={
+            <EntStrip
+              mood={mood}
+              stage={ent.stage}
+              awayDays={ent.awayDays}
+              asleepFromAway={asleepFromAway}
+              collapsed={entCollapsed}
+              onToggle={() => setEntCollapsed((c) => !c)}
+            />
+          }
           hasTask={taskFrame !== null}
           answerLabel={answerLabel}
           onSend={(text) => conn.current?.send({ t: "user", text })}
