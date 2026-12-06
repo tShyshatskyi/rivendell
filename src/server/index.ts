@@ -4,9 +4,11 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg } from "../shared/protocol";
+import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg, SessionRequest } from "../shared/protocol";
 import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
+import { registerPlanTools } from "./mcp/planTools";
+import { PlanStore, sessionRequestOk } from "./plan";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
 import { ensureCourse, libraryRoot, slugify } from "./library";
@@ -131,6 +133,12 @@ export async function startServer(
   /** Adds context notes ([SHOWN] steps) and the student's pre-feedback guess to the next message for the tutor. */
   const withGuess = (text: string) => {
     const parts = [...pendingNotes];
+    const plan = planStore.plan;
+    if (plan) {
+      const used = Math.max(0, Math.round((Date.now() - Date.parse(plan.started)) / 60_000));
+      const at = plan.items.findIndex((i) => !i.done);
+      parts.push(`[TIME] ${used} of ${plan.minutes} min used; ${at < 0 ? "all plan items are done" : `on plan item ${at + 1}`}.`);
+    }
     if (pendingGuess) parts.push(`(My guess before your feedback: ${pendingGuess})`);
     pendingNotes = [];
     pendingGuess = null;
@@ -210,8 +218,17 @@ export async function startServer(
   /** The last few lessons, so a board saved just as a new lesson starts still reaches its own lesson. */
   const recentRecorders: SessionRecorder[] = [];
   let lessonMsg: Extract<ServerMsg, { t: "lesson" }> | null = null;
+  /** The plan the tutor keeps for this lesson; saved with the lesson and shown above the chat. */
+  const planStore = new PlanStore(undefined, (plan) => {
+    if (plan) recorder?.savePlan(plan);
+    send({ t: "plan", plan });
+  });
+  let lastSession: SessionRequest | undefined;
 
-  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string) {
+  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest) {
+    lastSession = session;
+    planStore.plan = null; // the old lesson keeps its saved plan
+    send({ t: "plan", plan: null });
     agent?.stop();
     prefetcher.stop();
     prefetchedFor = null;
@@ -268,7 +285,7 @@ export async function startServer(
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
-      await a.send(startPrompt(newTopic, course?.name));
+      await a.send(startPrompt(newTopic, course?.name, session));
     } catch {
       /* status + chat error already emitted */
     }
@@ -281,10 +298,10 @@ export async function startServer(
         hub.receive(m);
         return;
       case "start":
-        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug);
+        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined);
         return;
       case "restart":
-        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course);
+        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession);
         return;
       case "card_next": {
         const c = hub.deck.next();
@@ -539,7 +556,7 @@ export async function startServer(
       res.writeHead(200, { "content-type": "text/plain" }).end("rivendell");
       return;
     }
-    if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
+    if (u.pathname === "/mcp") return void handleMcp(req, res, hub, (srv) => registerPlanTools(srv, planStore));
     if (u.pathname.startsWith("/mcp-prep/")) {
       const prepHub = prefetcher.hubFor(u.pathname.slice("/mcp-prep/".length));
       if (!prepHub) {
@@ -604,6 +621,7 @@ export async function startServer(
     const detach = hub.attach(send);
     ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
     if (entMsg) ws.send(JSON.stringify(entMsg));
+    if (planStore.plan) ws.send(JSON.stringify({ t: "plan", plan: planStore.plan } satisfies ServerMsg));
     if (lessonMsg) ws.send(JSON.stringify(lessonMsg));
     const replay = hub.replay();
     if (replay.length) ws.send(JSON.stringify({ t: "board", reqId: "replay", ops: replay } satisfies ServerMsg));

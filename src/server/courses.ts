@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { ChatEvent } from "../shared/protocol";
+import type { ChatEvent, LessonPlan } from "../shared/protocol";
 import { readEnt } from "./ent";
 import { libraryRoot } from "./library";
 
@@ -242,12 +242,17 @@ export function sessionDir(slug: string, id: string): string | null {
   return path.join(coursesDir(), slug, "sessions", id);
 }
 
-export function readSession(slug: string, id: string): { meta: SessionMeta; chat: ChatEvent[]; board: unknown } | null {
+export function readSession(slug: string, id: string): { meta: SessionMeta; chat: ChatEvent[]; board: unknown; plan: LessonPlan | null } | null {
   const dir = sessionDir(slug, id);
   if (!dir) return null;
   const meta = readJson<SessionMeta>(path.join(dir, "meta.json"));
   if (!meta) return null;
-  return { meta, chat: readJson<ChatEvent[]>(path.join(dir, "chat.json")) ?? [], board: readJson<unknown>(path.join(dir, "board.json")) };
+  return {
+    meta,
+    chat: readJson<ChatEvent[]>(path.join(dir, "chat.json")) ?? [],
+    board: readJson<unknown>(path.join(dir, "board.json")),
+    plan: readJson<LessonPlan>(path.join(dir, "plan.json")),
+  };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -297,6 +302,14 @@ export class SessionRecorder {
       }
     }
     this.soon();
+  }
+
+  savePlan(plan: LessonPlan): void {
+    try {
+      writeJson(path.join(this.dir, "plan.json"), plan);
+    } catch (e) {
+      this.onError(e);
+    }
   }
 
   /** The browser's board scene (JSON text). */

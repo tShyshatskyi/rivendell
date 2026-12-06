@@ -4,10 +4,12 @@ import { Excalidraw } from "@excalidraw/excalidraw";
 import { reduceChat, Rich, type ChatItem } from "../chat/Chat";
 import { api, type Practice } from "./api";
 import { durationText, practiceDate } from "./format";
+import { PlanPanel } from "../plan/PlanPanel";
 
 export function Review(props: { slug: string; sessionId: string; onBack(): void; onPractiseAgain(topic: string): void }) {
   const [p, setP] = useState<Practice | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [planFolded, setPlanFolded] = useState(true);
 
   useEffect(() => {
     api.practice(props.slug, props.sessionId).then(setP, () => setError("Couldn't open this practice."));
@@ -30,6 +32,7 @@ export function Review(props: { slug: string; sessionId: string; onBack(): void;
               {practiceDate(p.meta.started)} · {durationText(p.meta.started, p.meta.updated)}
               {p.meta.checks > 0 && ` · ${p.meta.correct}/${p.meta.checks} checks correct`}
             </p>
+            {p.plan && <PlanPanel plan={p.plan} collapsed={planFolded} onToggle={() => setPlanFolded((f) => !f)} live={false} />}
             <button type="button" className="primary" onClick={() => props.onPractiseAgain(p.meta.topic)}>
               Practise this topic again
             </button>

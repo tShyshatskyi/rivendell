@@ -1,12 +1,36 @@
 // One course: its topics (start a lesson on one) and its saved practices (open one to review).
 import { useCallback, useEffect, useState } from "react";
+import type { SessionRequest } from "../../shared/protocol";
 import { api, type CourseDetail } from "./api";
 import { durationText, practiceDate } from "./format";
 
-export function CoursePage(props: { slug: string; onBack(): void; onStart(topic: string): void; onReview(sessionId: string): void }) {
+const SESSION_LENGTHS = [20, 30, 45, 60, 90];
+
+export function CoursePage(props: {
+  slug: string;
+  onBack(): void;
+  onStart(topic: string): void;
+  onStartSession(s: SessionRequest): void;
+  onReview(sessionId: string): void;
+}) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newTopic, setNewTopic] = useState("");
+  /** Planning a session: the ticked topic ids and the length; null when not planning. */
+  const [planning, setPlanning] = useState<{ picked: Set<string>; minutes: number } | null>(null);
+  const togglePick = (id: string) =>
+    setPlanning((p) => {
+      if (!p) return p;
+      const picked = new Set(p.picked);
+      if (picked.has(id)) picked.delete(id);
+      else picked.add(id);
+      return { ...p, picked };
+    });
+  const startSession = () => {
+    if (!planning || !course) return;
+    const topics = course.topics.filter((t) => planning.picked.has(t.id)).map((t) => t.title);
+    if (topics.length) props.onStartSession({ topics, minutes: planning.minutes });
+  };
   /** What is being renamed: the course ("course") or a topic id, with the text typed so far. */
   const [editing, setEditing] = useState<{ what: string; text: string } | null>(null);
 
@@ -86,11 +110,38 @@ export function CoursePage(props: { slug: string; onBack(): void; onStart(topic:
         {error && <p className="error-text">{error}</p>}
 
         <section className="course-section">
-          <h3>Topics</h3>
+          <div className="section-head">
+            <h3>Topics</h3>
+            {course && course.topics.length > 0 && !planning && (
+              <button type="button" className="primary" onClick={() => setPlanning({ picked: new Set(), minutes: 45 })}>
+                Plan a session
+              </button>
+            )}
+          </div>
+          {planning && (
+            <p className="hint">
+              Tick the topics for this session, in any number; untick what you already know. The tutor makes a plan for the time you choose and keeps it up to
+              date as you go.
+            </p>
+          )}
           {course && course.topics.length === 0 && <p className="hint">No topics yet. Add the first one below.</p>}
           <ul className="topic-list">
             {course?.topics.map((t) => (
-              <li key={t.id}>
+              <li
+                key={t.id}
+                className={planning ? (planning.picked.has(t.id) ? "picked pickable" : "pickable") : ""}
+                onClick={planning && editing?.what !== t.id ? () => togglePick(t.id) : undefined}
+              >
+                {planning && (
+                  <input
+                    type="checkbox"
+                    className="pick"
+                    checked={planning.picked.has(t.id)}
+                    onChange={() => togglePick(t.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Include ${t.title}`}
+                  />
+                )}
                 {editing?.what === t.id ? (
                   nameForm("Topic name")
                 ) : (
@@ -102,15 +153,39 @@ export function CoursePage(props: { slug: string; onBack(): void; onStart(topic:
                   </span>
                 )}
                 <span className="topic-meta">{count(t.title) ? `${count(t.title)}× practised` : "new"}</span>
-                <button type="button" className="primary" onClick={() => props.onStart(t.title)}>
-                  Start lesson
-                </button>
-                <button type="button" className="ghost" title="Remove this topic (its practices stay)" aria-label={`Remove ${t.title}`} onClick={() => void remove(t.id)}>
-                  ✕
-                </button>
+                {!planning && (
+                  <>
+                    <button type="button" className="primary" onClick={() => props.onStart(t.title)}>
+                      Start lesson
+                    </button>
+                    <button type="button" className="ghost" title="Remove this topic (its practices stay)" aria-label={`Remove ${t.title}`} onClick={() => void remove(t.id)}>
+                      ✕
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
+          {planning && (
+            <div className="plan-session">
+              <label>
+                Session length{" "}
+                <select value={planning.minutes} onChange={(e) => setPlanning({ ...planning, minutes: Number(e.target.value) })}>
+                  {SESSION_LENGTHS.map((m) => (
+                    <option key={m} value={m}>
+                      {m} min
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="primary" disabled={planning.picked.size === 0} onClick={startSession}>
+                Start session{planning.picked.size ? ` (${planning.picked.size} ${planning.picked.size === 1 ? "topic" : "topics"})` : ""}
+              </button>
+              <button type="button" className="ghost" onClick={() => setPlanning(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
           <form
             className="add-topic"
             onSubmit={(e) => {

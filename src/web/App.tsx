@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { AgentStatus, ServerMsg } from "../shared/protocol";
+import type { LessonPlan, SessionRequest, AgentStatus, ServerMsg } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
@@ -16,6 +16,7 @@ import { needsPairing } from "./settings/needsPairing";
 import { Home } from "./library/Home";
 import { CoursePage } from "./library/CoursePage";
 import { Review } from "./library/Review";
+import { PlanPanel } from "./plan/PlanPanel";
 import { sceneToSave, sceneVersion } from "./board/save";
 
 type Side = "left" | "right";
@@ -69,6 +70,13 @@ export function App() {
       const next: Side = s === "left" ? "right" : "left";
       writePref(localStorage, "rivendell.chatSide", next);
       return next;
+    });
+  const [plan, setPlan] = useState<LessonPlan | null>(null);
+  const [planCollapsed, setPlanCollapsed] = useState(() => readPref(localStorage, "rivendell.planCollapsed", ["0", "1"] as const, "0") === "1");
+  const togglePlan = () =>
+    setPlanCollapsed((c) => {
+      writePref(localStorage, "rivendell.planCollapsed", c ? "0" : "1");
+      return !c;
     });
   const toggleEnt = () =>
     setEntCollapsed((c) => {
@@ -180,6 +188,9 @@ export function App() {
           setDetail(m.detail);
           setActiveTopic(m.topic);
           break;
+        case "plan":
+          setPlan(m.plan);
+          break;
         case "lesson":
           lessonRef.current = m;
           setLessonInfo(m);
@@ -241,8 +252,8 @@ export function App() {
     setTopic("");
     go({ k: "lesson" });
   };
-  const startInCourse = (slug: string, t: string) => {
-    conn.current?.send({ t: "start", topic: t, courseSlug: slug });
+  const startInCourse = (slug: string, t: string, session?: SessionRequest) => {
+    conn.current?.send({ t: "start", topic: t, courseSlug: slug, session });
     go({ k: "lesson" });
   };
 
@@ -313,14 +324,17 @@ export function App() {
           items={items}
           status={status}
           header={
-            <EntStrip
-              mood={mood}
-              stage={ent.stage}
-              awayDays={ent.awayDays}
-              asleepFromAway={asleepFromAway}
-              collapsed={entCollapsed}
-              onToggle={toggleEnt}
-            />
+            <>
+              <EntStrip
+                mood={mood}
+                stage={ent.stage}
+                awayDays={ent.awayDays}
+                asleepFromAway={asleepFromAway}
+                collapsed={entCollapsed}
+                onToggle={toggleEnt}
+              />
+              {plan && <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live />}
+            </>
           }
           hasTask={taskFrame !== null}
           answerLabel={answerLabel}
@@ -382,6 +396,7 @@ export function App() {
                 slug={view.slug}
                 onBack={() => go({ k: "home" })}
                 onStart={(t) => startInCourse(view.slug, t)}
+                onStartSession={(s) => startInCourse(view.slug, s.topics.join(", "), s)}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
               />
             )}

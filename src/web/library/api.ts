@@ -1,5 +1,5 @@
 // The library API as the screens use it.
-import type { ChatEvent } from "../../shared/protocol";
+import type { ChatEvent, LessonPlan } from "../../shared/protocol";
 
 export type CourseSummary = { slug: string; title: string; kseCourse?: string; topics: number; sessions: number; lastStudied: string | null; stage: number };
 export type HomeStats = { streak: number; lessonsThisWeek: number; minutesThisWeek: number; correctShare: number | null; cards: number; cardsToRepeat: number };
@@ -8,7 +8,7 @@ export type Library = { courses: CourseSummary[]; stats: HomeStats; active: { co
 export type Topic = { id: string; title: string; created: string };
 export type SessionMeta = { id: string; course: string; topic: string; started: string; updated: string; messages: number; checks: number; correct: number; hasBoard: boolean };
 export type CourseDetail = { slug: string; title: string; kseCourse?: string; topics: Topic[]; sessions: SessionMeta[] };
-export type Practice = { meta: SessionMeta; chat: ChatEvent[]; board: { elements?: unknown[]; files?: Record<string, unknown> } | null };
+export type Practice = { meta: SessionMeta; chat: ChatEvent[]; board: { elements?: unknown[]; files?: Record<string, unknown> } | null; plan: LessonPlan | null };
 
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url);

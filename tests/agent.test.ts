@@ -73,12 +73,19 @@ describe("buildActionPrompt", () => {
   });
   it("system prompt covers the core rules", () => {
     const p = loadSystemPrompt();
-    for (const s of ["[CHECK", "[HINT]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
+    for (const s of ["[CHECK", "[HINT]", "plan_set", "plan_done", "[TIME]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
   });
   it("start prompt mentions the linked course", () => {
     expect(startPrompt("IS-LM", "ECON202 Macro")).toContain('course "ECON202 Macro"');
     expect(startPrompt("IS-LM", "ECON202 Macro")).toContain("materials_list");
     expect(startPrompt("IS-LM")).not.toContain("materials_list");
+  });
+  it("start prompt asks for a plan: for the chosen session, or 30 minutes by default", () => {
+    const planned = startPrompt("IS-LM, Phillips curve", undefined, { topics: ["IS-LM", "Phillips curve"], minutes: 45 });
+    expect(planned).toContain("45 minutes");
+    expect(planned).toContain("1. IS-LM");
+    expect(planned).toContain("plan_set");
+    expect(startPrompt("Elasticity")).toContain("30 minutes");
   });
 });
 

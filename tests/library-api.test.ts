@@ -139,3 +139,35 @@ describe("restoring a deleted course", () => {
     expect((await post(`/api/library/trash/${item.id}/restore`, {})).status).toBe(404);
   });
 });
+
+describe("the session plan over the tutor's MCP", () => {
+  it("reaches the browser, is saved with the lesson and is cleared by the next lesson", async () => {
+    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+    const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+    const t = await tab();
+    t.ws.send(JSON.stringify({ t: "start", topic: "IS-LM, AD-AS", courseSlug: "macroeconomics-i", session: { topics: ["IS-LM", "AD-AS"], minutes: 45 } }));
+    const lesson = (await t.waitFor("lesson", "IS-LM, AD-AS")) as unknown as { sessionId: string };
+
+    const client = new Client({ name: "t", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${srv.url}/mcp`)));
+    const set = (await client.callTool({
+      name: "plan_set",
+      arguments: { items: [{ title: "Warm-up", minutes: 5, kind: "warmup" }, { title: "IS-LM", minutes: 40, kind: "explain" }] },
+    })) as { content: { text: string }[] };
+    expect(set.content[0].text).toContain("Plan (45 min");
+    await client.callTool({ name: "plan_done", arguments: { item: 1 } });
+    await client.close();
+
+    const plans = () => t.msgs.filter((m) => m.t === "plan").map((m) => m.plan as { items: { done: boolean }[] } | null);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(plans().at(-1)!.items.map((i) => i.done)).toEqual([true, false]);
+    const practice = await (await api(`/api/library/courses/macroeconomics-i/sessions/${lesson.sessionId}`)).json();
+    expect(practice.plan.items).toHaveLength(2);
+
+    t.ws.send(JSON.stringify({ t: "start", topic: "Inflation", courseSlug: "macroeconomics-i" }));
+    await t.waitFor("lesson", "Inflation");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(plans().at(-1)).toBeNull();
+    t.ws.close();
+  });
+});

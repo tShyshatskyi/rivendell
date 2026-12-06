@@ -22,6 +22,13 @@ export type ChatEvent =
 
 export type AgentStatus = "idle" | "starting" | "ready" | "busy" | "error";
 
+/** The session plan the tutor makes at the start of a lesson and keeps up to date. */
+export type PlanKind = "warmup" | "explain" | "practice" | "review" | "wrapup";
+export type PlanItem = { title: string; minutes: number; kind: PlanKind; done: boolean };
+export type LessonPlan = { minutes: number; items: PlanItem[]; started: string; revised: number };
+/** What the student chose when planning a session on the course page. */
+export type SessionRequest = { topics: string[]; minutes: number };
+
 export type ServerMsg =
   | { t: "board"; reqId: string; ops: BoardOp[] }
   | { t: "snapshot_req"; reqId: string; frameId: string }
@@ -33,6 +40,7 @@ export type ServerMsg =
   | { t: "ent"; stage: number; awayDays: number }
   /** The running lesson: which course and topic, and the saved session it is recorded in. */
   | { t: "lesson"; course: string; courseTitle: string; topic: string; sessionId: string }
+  | { t: "plan"; plan: LessonPlan | null }
   /** Another screen took over; this one is closed with code 4001 right after. */
   | { t: "replaced"; by: string };
 
@@ -42,7 +50,7 @@ export type ClientMsg =
   | { t: "user"; text: string }
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4; answer?: string }
   /** course: a KSE materials course by name; courseSlug: a library course (Home). */
-  | { t: "start"; topic: string; course?: string; courseSlug?: string }
+  | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest }
   | { t: "restart" }
   | { t: "card_next" }
   | { t: "card_grade"; id: string; grade: "again" | "hard" | "good" }

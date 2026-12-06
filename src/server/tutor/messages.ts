@@ -1,7 +1,7 @@
 // Turns lesson buttons into the tagged messages the tutor prompt defines.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { LessonAction } from "../../shared/protocol";
+import type { LessonAction, SessionRequest } from "../../shared/protocol";
 
 export function buildActionPrompt(
   a: LessonAction,
@@ -24,8 +24,13 @@ export function buildActionPrompt(
   }
 }
 
-export function startPrompt(topic: string, course?: string): string {
-  const base = `Start a lesson on: ${topic}. First ask me 1-2 quick questions about what I already know, then begin.`;
+export function startPrompt(topic: string, course?: string, session?: SessionRequest): string {
+  const plan = session
+    ? `This is a planned ${session.minutes} minutes session on these topics, in this order:\n` +
+      session.topics.map((t, i) => `${i + 1}. ${t}`).join("\n") +
+      `\nAfter my answers, make the session plan with plan_set for ${session.minutes} minutes (fit the topics in; say so if they don't fit).`
+    : `After my answers, make a short session plan with plan_set for about 30 minutes.`;
+  const base = `Start a lesson on: ${topic}. First ask me 1-2 quick questions about what I already know. ${plan} Then begin.`;
   if (!course) return base;
   return (
     `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked: call materials_list, ` +
