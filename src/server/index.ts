@@ -1,6 +1,6 @@
 // Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
 import http from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -15,6 +15,8 @@ import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
+import { BOARD_LIMIT, SessionRecorder, addTopic, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, upsertCourse } from "./courses";
+import { computeStats } from "./stats";
 import { FALLBACK_MODELS, isModelId, readTutorSettings, writeTutorSettings, type ModelInfo } from "./tutorSettings";
 import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
@@ -45,6 +47,23 @@ function tokenOf(req: http.IncomingMessage): string {
     if (k === COOKIE) return v.join("=");
   }
   return "";
+}
+
+/** Reads a request body as text, refusing anything over the limit. */
+function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error("too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
 }
 
 /** Reads a small JSON body (pairing, device names). */
@@ -177,6 +196,7 @@ export async function startServer(
   };
   const pushChat = (e: ChatEvent) => {
     chatLog.push(e);
+    recorder?.add(e);
     send({ t: "chat", event: e });
   };
   hub.onTask = (frameId, answerLabel) => send({ t: "task", frameId, answerLabel });
@@ -185,7 +205,11 @@ export async function startServer(
     send({ t: "status", ...status, topic });
   };
 
-  async function startLesson(newTopic: string, courseName?: string) {
+  /** The lesson being recorded, and the message that tells the browser about it. */
+  let recorder: SessionRecorder | null = null;
+  let lessonMsg: Extract<ServerMsg, { t: "lesson" }> | null = null;
+
+  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string) {
     agent?.stop();
     prefetcher.stop();
     prefetchedFor = null;
@@ -193,16 +217,29 @@ export async function startServer(
     topic = newTopic;
     chatLog = [];
     hub.reset();
+    // which course: a library course opened on Home, else the KSE course chosen at the top, else "Quick lessons"
+    const libCourse = courseSlug && isCourseSlug(courseSlug) ? readCourse(courseSlug) : null;
+    const kseName = courseName ?? libCourse?.kseCourse;
     const root = materialsRoot();
-    const course = courseName && root ? listCourses(root).find((c) => c.name === courseName) : undefined;
+    const course = kseName && root ? listCourses(root).find((c) => c.name === kseName) : undefined;
     hub.course = course ?? null;
     pendingGuess = null;
-    const workspace = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
+    const slug = libCourse ? courseSlug! : courseName ? slugify(courseName) : "quick-lessons";
+    const title = libCourse?.title ?? courseName ?? "Quick lessons";
+    const workspace = ensureCourse(slug, title);
+    upsertCourse(slug, title, course?.name);
+    addTopic(slug, newTopic);
+    recorder?.flush();
+    const rec = new SessionRecorder(slug, newTopic, undefined, (e) => process.stderr.write(`[library] could not save the lesson: ${e}
+`));
+    recorder = rec;
+    lessonMsg = { t: "lesson", course: slug, courseTitle: title, topic: newTopic, sessionId: rec.meta.id };
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
     const ent = touchEnt(workspace, new Date());
     entMsg = { t: "ent", stage: ent.state.stage, awayDays: ent.awayDays };
     send(entMsg);
+    send(lessonMsg);
     lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
     if (opts.startAgent === false) return;
     const cwd = workspace;
@@ -240,10 +277,10 @@ export async function startServer(
         hub.receive(m);
         return;
       case "start":
-        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course);
+        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug);
         return;
       case "restart":
-        if (topic) void startLesson(topic, hub.course?.name);
+        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course);
         return;
       case "card_next": {
         const c = hub.deck.next();
@@ -286,6 +323,7 @@ export async function startServer(
             });
           }
         }
+        if (m.action === "check") recorder?.check();
         const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
@@ -335,6 +373,78 @@ export async function startServer(
       if (browserDevice?.id === id) browser?.close(4003, "device removed");
       res.writeHead(204).end();
       return;
+    }
+    // ---- library: Home, courses, topics, saved practice
+    if (u.pathname === "/api/library" && req.method === "GET") {
+      const courses = listLibrary();
+      const sessions = courses.flatMap((c) => listSessions(c.slug));
+      const cards = courses.flatMap((c) => {
+        try {
+          const raw = JSON.parse(readFileSync(path.join(coursesDir(), c.slug, "cards.json"), "utf8")) as { cards?: { grades?: string[] }[] };
+          return (raw.cards ?? []).map((x) => ({ grades: Array.isArray(x.grades) ? x.grades : [] }));
+        } catch {
+          return [];
+        }
+      });
+      const active = lessonMsg ? { course: lessonMsg.course, topic: lessonMsg.topic } : null;
+      return void json(res, 200, { courses, stats: computeStats(sessions, cards, new Date()), active });
+    }
+    if (u.pathname === "/api/courses" && req.method === "POST") {
+      let body: { title?: unknown; kseCourse?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
+      if (!title) return void json(res, 400, { error: "a course needs a name" });
+      let slug = slugify(title);
+      for (let i = 2; readCourse(slug) && readCourse(slug)!.title !== title; i++) slug = `${slugify(title).slice(0, 56)}-${i}`;
+      ensureCourse(slug, title);
+      upsertCourse(slug, title, typeof body.kseCourse === "string" && body.kseCourse ? body.kseCourse : undefined);
+      return void json(res, 200, { slug });
+    }
+    const courseRoute = /^\/api\/courses\/([a-z0-9-]+)(?:\/(topics|sessions)(?:\/([^/]+))?)?$/.exec(u.pathname);
+    if (courseRoute) {
+      const [, slug, kind, id] = courseRoute;
+      const course = readCourse(slug);
+      if (!course) return void json(res, 404, { error: "no such course" });
+      if (!kind && req.method === "GET") return void json(res, 200, { slug, ...course, sessions: listSessions(slug) });
+      if (kind === "topics" && !id && req.method === "POST") {
+        let body: { title?: unknown };
+        try {
+          body = (await readJson(req)) as typeof body;
+        } catch {
+          return void json(res, 400, { error: "bad json" });
+        }
+        if (typeof body.title !== "string" || !body.title.trim()) return void json(res, 400, { error: "a topic needs a name" });
+        return void json(res, 200, addTopic(slug, body.title));
+      }
+      if (kind === "topics" && id && req.method === "DELETE") {
+        if (!removeTopic(slug, decodeURIComponent(id))) return void json(res, 404, { error: "no such topic" });
+        res.writeHead(204).end();
+        return;
+      }
+      if (kind === "sessions" && id && req.method === "GET") {
+        const sess = isSessionId(id) ? readSession(slug, id) : null;
+        if (!sess) return void json(res, 404, { error: "no such practice" });
+        return void json(res, 200, sess);
+      }
+      return void json(res, 405, { error: "not allowed" });
+    }
+    if (u.pathname === "/api/lesson/board" && req.method === "PUT") {
+      // only the screen in control saves, so a stale tab can't overwrite the board
+      const fromHere = access === "local" ? browserDevice?.id === null : !!device && browserDevice?.id === device.id;
+      if (!fromHere) return void json(res, 409, { error: "another screen is in control" });
+      if (!recorder || u.searchParams.get("session") !== recorder.meta.id) return void json(res, 409, { error: "not the running lesson" });
+      let text: string;
+      try {
+        text = await readBody(req, BOARD_LIMIT);
+        JSON.parse(text);
+      } catch {
+        return void json(res, 413, { error: "board too large or broken" });
+      }
+      return void json(res, recorder.saveBoard(text) ? 200 : 500, {});
     }
     if (u.pathname === "/api/tutor" && req.method === "GET") {
       const t = readTutorSettings(libraryRoot());
@@ -439,6 +549,7 @@ export async function startServer(
     const detach = hub.attach(send);
     ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
     if (entMsg) ws.send(JSON.stringify(entMsg));
+    if (lessonMsg) ws.send(JSON.stringify(lessonMsg));
     const replay = hub.replay();
     if (replay.length) ws.send(JSON.stringify({ t: "board", reqId: "replay", ops: replay } satisfies ServerMsg));
     for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
@@ -458,6 +569,7 @@ export async function startServer(
     ws.on("close", () => {
       if (browser === ws) {
         browser = null;
+        browserDevice = null;
         detach();
       }
     });

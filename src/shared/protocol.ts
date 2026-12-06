@@ -31,6 +31,8 @@ export type ServerMsg =
   | { t: "task"; frameId: string; answerLabel?: string }
   | { t: "card"; card?: { id: string; front: string; back: string } }
   | { t: "ent"; stage: number; awayDays: number }
+  /** The running lesson: which course and topic, and the saved session it is recorded in. */
+  | { t: "lesson"; course: string; courseTitle: string; topic: string; sessionId: string }
   /** Another screen took over; this one is closed with code 4001 right after. */
   | { t: "replaced"; by: string };
 
@@ -39,7 +41,8 @@ export type ClientMsg =
   | { t: "snapshot"; reqId: string; pngBase64?: string; error?: string }
   | { t: "user"; text: string }
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4; answer?: string }
-  | { t: "start"; topic: string; course?: string }
+  /** course: a KSE materials course by name; courseSlug: a library course (Home). */
+  | { t: "start"; topic: string; course?: string; courseSlug?: string }
   | { t: "restart" }
   | { t: "card_next" }
   | { t: "card_grade"; id: string; grade: "again" | "hard" | "good" }
