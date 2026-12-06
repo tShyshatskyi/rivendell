@@ -13,6 +13,7 @@ import { ensureCourse, slugify } from "./library";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
+import { touchEnt } from "./ent";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -70,6 +71,8 @@ export async function startServer(
   let topic: string | undefined;
   let chatLog: ChatEvent[] = [];
   let pendingGuess: string | null = null;
+  /** The current course's Ent (sent on lesson start and to every newly connected browser). */
+  let entMsg: Extract<ServerMsg, { t: "ent" }> | null = null;
   let pendingNotes: string[] = [];
   /** Adds context notes ([SHOWN] steps) and the student's pre-feedback guess to the next message for the tutor. */
   const withGuess = (text: string) => {
@@ -161,6 +164,9 @@ export async function startServer(
     const workspace = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
+    const ent = touchEnt(workspace, new Date());
+    entMsg = { t: "ent", stage: ent.state.stage, awayDays: ent.awayDays };
+    send(entMsg);
     lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
     if (opts.startAgent === false) return;
     const cwd = workspace;
@@ -312,6 +318,7 @@ export async function startServer(
     browser = ws;
     const detach = hub.attach(send);
     ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
+    if (entMsg) ws.send(JSON.stringify(entMsg));
     const replay = hub.replay();
     if (replay.length) ws.send(JSON.stringify({ t: "board", reqId: "replay", ops: replay } satisfies ServerMsg));
     for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
