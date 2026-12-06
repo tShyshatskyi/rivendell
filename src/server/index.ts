@@ -14,6 +14,7 @@ import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
+import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -31,26 +32,12 @@ const MIME: Record<string, string> = {
   ".md": "text/markdown; charset=utf-8",
 };
 
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+export { isAllowedOrigin, isLocalHost } from "./access";
 
-/** Only this machine's own pages may talk to the server (blocks DNS rebinding and other websites). */
-export function isLocalHost(hostHeader: string | undefined): boolean {
-  if (!hostHeader) return false;
-  try {
-    return LOCAL_HOSTS.has(new URL(`http://${hostHeader}`).hostname);
-  } catch {
-    return false;
-  }
-}
-
-export function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true; // non-browser clients (tests, scripts) send no Origin
-  try {
-    const u = new URL(origin);
-    return (u.protocol === "http:" || u.protocol === "https:") && LOCAL_HOSTS.has(u.hostname);
-  } catch {
-    return false;
-  }
+/** Paths a remote device may load before it is paired: the app itself and the pairing call. */
+function isPublicPath(p: string): boolean {
+  if (p === "/api/ping" || p === "/api/pair/claim") return true;
+  return !(p.startsWith("/api/") || p.startsWith("/materials/") || p === "/ws" || p === "/mcp" || p.startsWith("/mcp-prep/"));
 }
 
 export type ServerOptions = {
@@ -59,12 +46,18 @@ export type ServerOptions = {
   startAgent?: boolean;
   /** Replaces the helper agent that prepares the next step (tests). */
   prepAgent?: (mcpUrl: string) => PrepAgent;
+  /** The PC's Tailscale name. Omitted: detected in the background; null: no remote access (tests). */
+  remoteHost?: string | null;
 };
 
 export async function startServer(
   opts: ServerOptions = {},
 ): Promise<{ url: string; close(): Promise<void>; /** test hook: prepare the next step now */ prefetchNow(): void }> {
   const hub = new BoardHub();
+  let remoteHost: string | null = opts.remoteHost ?? null;
+  if (opts.remoteHost === undefined) void detectRemoteHost().then((h) => (remoteHost = h));
+  const accessOf = (req: http.IncomingMessage): Access =>
+    classifyRequest({ host: req.headers.host, origin: req.headers.origin, forwarded: isForwarded(req.headers) }, remoteHost);
   let browser: WebSocket | null = null;
   let agent: AgentSession | null = null;
   let status: { agent: AgentStatus; detail?: string } = { agent: "idle" };
@@ -256,11 +249,22 @@ export async function startServer(
 
   let vite: import("vite").ViteDevServer | null = null;
   const server = http.createServer(async (req, res) => {
-    if (!isLocalHost(req.headers.host) || !isAllowedOrigin(req.headers.origin)) {
+    const access = accessOf(req);
+    const u = new URL(req.url ?? "/", "http://localhost");
+    // the agent's endpoints belong to this PC only, whoever asks
+    const agentPath = u.pathname === "/mcp" || u.pathname.startsWith("/mcp-prep/");
+    if (access === "forbidden" || (agentPath && access !== "local")) {
       res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden");
       return;
     }
-    const u = new URL(req.url ?? "/", "http://localhost");
+    if (access === "remote" && !isPublicPath(u.pathname)) {
+      res.writeHead(401, { "content-type": "text/plain" }).end("Pair this device first");
+      return;
+    }
+    if (u.pathname === "/api/ping") {
+      res.writeHead(200, { "content-type": "text/plain" }).end("rivendell");
+      return;
+    }
     if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
     if (u.pathname.startsWith("/mcp-prep/")) {
       const prepHub = prefetcher.hubFor(u.pathname.slice("/mcp-prep/".length));
@@ -306,7 +310,7 @@ export async function startServer(
   server.on("upgrade", (req, socket, head) => {
     const u = new URL(req.url ?? "/", "http://localhost");
     if (u.pathname !== "/ws") return; // Vite HMR handles its own upgrades
-    if (!isLocalHost(req.headers.host) || !isAllowedOrigin(req.headers.origin)) {
+    if (accessOf(req) !== "local") {
       socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
       socket.destroy();
       return;
@@ -345,7 +349,9 @@ export async function startServer(
 
   if (opts.dev) {
     const { createServer } = await import("vite");
-    vite = await createServer({ root: ROOT, server: { middlewareMode: true, hmr: { server } }, appType: "spa" });
+    const envHost = process.env.RIVENDELL_REMOTE_HOST?.trim().toLowerCase();
+    const allowedHosts = remoteHost ? [remoteHost] : envHost ? [envHost] : [];
+    vite = await createServer({ root: ROOT, server: { middlewareMode: true, hmr: { server }, allowedHosts }, appType: "spa" });
   }
 
   await new Promise<void>((resolve) => server.listen(opts.port ?? 4646, "127.0.0.1", resolve));

@@ -13,7 +13,7 @@ describe("server", () => {
   afterAll(async () => srv?.close());
 
   it("serves MCP tools over HTTP", async () => {
-    srv = await startServer({ port: 0, dev: false, startAgent: false });
+    srv = await startServer({ port: 0, dev: false, startAgent: false, remoteHost: null });
     const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
     const init = await fetch(`${srv.url}/mcp`, {
       method: "POST",
