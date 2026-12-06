@@ -62,6 +62,40 @@ await page.waitForTimeout(300);
 const after = await scene(page);
 log("2. tutor elements before/after 3× undo:", before, after.filter((e) => e.customData?.tutor).length, "| all locked:", after.filter((e) => e.customData?.tutor).every((e) => e.locked), "| stroke undone:", after.length === withStroke - 1);
 
+// 2b. the eraser passes over the tutor's text; picking it on purpose and pressing Delete removes it
+const target = (await scene(page)).find((e) => e.type === "text" && e.customData?.tutor && e.frameId === "f2")!;
+await page.evaluate((id) => {
+  const a = (window as any).__rivendellBoard;
+  a.scrollToContent(a.getSceneElements().find((e: any) => e.id === id), { fitToViewport: true, viewportZoomFactor: 0.5 });
+}, target.id);
+await page.waitForTimeout(400);
+const cb = (await page.locator(".board canvas.interactive").boundingBox())!;
+const cx = cb.x + cb.width / 2, cy = cb.y + cb.height / 2;
+await pen(cb.width / 2 - 60, cb.height / 2);
+const strokeId = (await scene(page)).filter((e) => e.type === "freedraw").at(-1)!.id;
+await page.evaluate(() => (window as any).__rivendellBoard.setActiveTool({ type: "eraser" }));
+await page.waitForTimeout(200);
+await page.mouse.move(cx - 150, cy);
+await page.mouse.down();
+for (let i = 0; i <= 30; i++) await page.mouse.move(cx - 150 + i * 10, cy + (i % 2) * 4);
+await page.mouse.up();
+await page.waitForTimeout(300);
+const afterEraser = (await scene(page)).find((e) => e.id === target.id);
+const strokeGone = !(await scene(page)).some((e) => e.id === strokeId);
+await page.evaluate(() => (window as any).__rivendellBoard.setActiveTool({ type: "selection" }));
+await page.waitForTimeout(200);
+const unlocked = (await scene(page)).find((e) => e.id === target.id)?.locked;
+await page.mouse.click(cx, cy);
+await page.waitForTimeout(200);
+const picked = await page.evaluate(() => Object.keys((window as any).__rivendellBoard.getAppState().selectedElementIds));
+await page.keyboard.press("Delete");
+await page.waitForTimeout(300);
+const gone = !(await scene(page)).some((e) => e.id === target.id);
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+const back = (await scene(page)).some((e) => e.id === target.id);
+log("2b. eraser took my stroke:", strokeGone, "| left tutor text:", !!afterEraser, "| free after eraser:", unlocked === false, "| picked:", picked.includes(target.id), "| Delete removed it:", gone, "| undo brought it back:", back);
+
 // 3. free check: write next to the explanation, press Check without a task
 await page.evaluate(() => (window as any).__rivendellBoard.scrollToContent(undefined, { fitToContent: true }));
 await page.waitForTimeout(300);

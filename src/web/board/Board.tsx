@@ -5,7 +5,7 @@ import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { BoardOp, Region } from "../../shared/protocol";
 import { renderPdfPage } from "./pdf";
-import { applyOps, elementsInFrame, elementsInRegion, studentWorkRegion, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
+import { applyOps, elementsInFrame, elementsInRegion, studentWorkRegion, tutorLockChanges, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
 import { readPref, writePref } from "../prefs";
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
@@ -47,6 +47,21 @@ function blobToBase64(blob: Blob): Promise<string> {
     r.readAsDataURL(blob);
   });
 }
+
+/** Locks the tutor's drawings while the eraser is in hand, frees them otherwise (outside the undo history). */
+function syncTutorLocks(a: Api, tool: string) {
+  lastTool.current = tool;
+  const changed = tutorLockChanges(a.getSceneElements() as unknown as El[], tool);
+  if (!changed.length) return;
+  const byId = new Map(changed.map((e) => [e.id, e]));
+  a.updateScene({
+    elements: a
+      .getSceneElementsIncludingDeleted()
+      .map((e) => (byId.has(e.id) ? { ...e, locked: byId.get(e.id)!.locked, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) } : e)) as never,
+    captureUpdate: CaptureUpdateAction.NEVER,
+  });
+}
+const lastTool = { current: "" };
 
 export function Board({
   ref,
@@ -136,6 +151,7 @@ export function Board({
         if (newFiles.length) a.addFiles(newFiles as never);
         // the tutor's changes stay out of the undo history: undo only takes back the student's own strokes
         a.updateScene({ elements: next.elements as never, captureUpdate: CaptureUpdateAction.NEVER });
+        syncTutorLocks(a, a.getAppState().activeTool.type);
         for (const op of ops) {
           if (op.op === "frame" && (op.kind === "task" || op.kind === "space") && !known.has(op.id)) onTaskFrame(op.id);
           if (op.op === "frame" && op.kind === "explain" && !known.has(op.id)) onTaskFrame(null);
@@ -208,7 +224,11 @@ export function Board({
       {children}
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
-        onChange={(els, _state, files) => onSceneChange?.(els as never, files as unknown as Record<string, unknown>)}
+        onChange={(els, state, files) => {
+          // the eraser must not take the tutor's drawings; any other tool may pick them on purpose
+          if (state.activeTool.type !== lastTool.current && apiRef.current) syncTutorLocks(apiRef.current, state.activeTool.type);
+          onSceneChange?.(els as never, files as unknown as Record<string, unknown>);
+        }}
         initialData={{ appState: { viewBackgroundColor: "#fdfcf8", currentItemStrokeWidth: 1, currentItemRoughness: 0 } }}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }}
       />

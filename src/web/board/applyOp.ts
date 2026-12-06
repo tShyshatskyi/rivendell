@@ -23,9 +23,18 @@ export type ApplyDeps = {
   pdfPage(url: string, page: number): Promise<{ dataURL: string; width: number; height: number }>;
 };
 
-/** What the tutor draws is marked and locked: the eraser, selection and the student's undo leave it alone. */
-const TUTOR = { locked: true, customData: { tutor: true } };
+/**
+ * What the tutor draws is marked. The student's undo never takes it back (the tutor's changes stay out of the undo
+ * history) and the eraser can't touch it (see tutorLockChanges); selecting it on purpose still works.
+ */
+const TUTOR = { customData: { tutor: true } };
 export const isTutorElement = (e: { [k: string]: unknown }) => !!(e.customData as { tutor?: boolean } | undefined)?.tutor;
+
+/** The tutor's elements whose lock must change for this tool: locked while the eraser is in hand, free otherwise. */
+export function tutorLockChanges<T extends { [k: string]: unknown }>(elements: readonly T[], tool: string): (T & { locked: boolean })[] {
+  const lock = tool === "eraser";
+  return elements.filter((e) => !e.isDeleted && isTutorElement(e) && !!e.locked !== lock).map((e) => ({ ...e, locked: lock }));
+}
 
 export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): Promise<Scene> {
   const before = scene.elements.length;

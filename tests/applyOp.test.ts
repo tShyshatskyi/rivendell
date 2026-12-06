@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyOps, elementsInFrame, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
+import { applyOps, elementsInFrame, tutorLockChanges, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
 
 // Fake converter: copies skeletons into element-like objects.
 const deps: ApplyDeps = {
@@ -82,13 +82,27 @@ describe("elementsInFrame", () => {
 });
 
 describe("the tutor's drawings vs the student's", () => {
-  it("marks and locks everything the tutor puts on the board", async () => {
+  it("marks everything the tutor puts on the board, without locking it", async () => {
     const s = await applyOps(
       empty,
       [frameOp, { op: "elements", frameId: "f1", skeleton: [{ type: "text", x: 40, y: 40, text: "hi" }] }, { op: "image", frameId: "f1", id: "i", svg: "<svg/>", x: 0, y: 0, w: 1, h: 1 }],
       deps,
     );
-    for (const e of s.elements) expect(e).toMatchObject({ locked: true, customData: { tutor: true } });
+    for (const e of s.elements) {
+      expect(e).toMatchObject({ customData: { tutor: true } });
+      expect(e.locked).toBeFalsy(); // the student can still pick it on purpose
+    }
+  });
+
+  it("locks the tutor's drawings only while the eraser is in hand", () => {
+    const els = [
+      { id: "t", type: "text", x: 0, y: 0, width: 1, height: 1, isDeleted: false, customData: { tutor: true } },
+      { id: "old", type: "text", x: 0, y: 0, width: 1, height: 1, isDeleted: false, locked: true, customData: { tutor: true } }, // saved before
+      { id: "pen", type: "freedraw", x: 0, y: 0, width: 1, height: 1, isDeleted: false },
+    ];
+    expect(tutorLockChanges(els, "eraser").map((e) => [e.id, e.locked])).toEqual([["t", true]]);
+    expect(tutorLockChanges(els, "selection").map((e) => [e.id, e.locked])).toEqual([["old", false]]);
+    expect(tutorLockChanges([{ ...els[0], isDeleted: true }], "eraser")).toEqual([]);
   });
 
   it("moves everything at or below a line down, the student's strokes included", async () => {
