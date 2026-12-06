@@ -159,6 +159,18 @@ network between your own devices) and are paired once with a code from ⚙ Setti
 your Rivendell address with `?board` at the end, or choose **Use it as the board only** in its Settings.
 Step by step: [docs/remote-access.md](docs/remote-access.md).
 
+### Optional: two computers, one library
+
+Study at home on the PC and elsewhere on a laptop, with the same courses, practices and Ent. Install Rivendell on
+both, keep the library in **Google Drive** (or any synced folder), and on each computer choose it in
+**⚙ Settings → Library**: on the first computer, pick an empty folder such as `G:\My Drive\Rivendell` and your library
+is copied there; on the second, pick the same folder and it is used as it is. Set the course materials folder there too.
+
+- Home shows what is open on the other computer. With remote access set up, **Open it here** opens that lesson live.
+- **⇢** in the top bar hands the lesson over: it is saved and shows up on the other computer's Home with
+  **Continue here** as soon as Google Drive has synced it (usually seconds), board and chat included.
+- One practice is never open on both computers at once; paired tablets stay with their own computer.
+
 ## How it works
 
 ```mermaid
@@ -188,8 +200,8 @@ flowchart LR
   tutor's: undo and the eraser leave them alone, but you can still select and move them on purpose.
 - **Checking** means the tutor asks the browser for a picture of your frame (or of what you wrote since the last
   check) and reads it. A numeric final answer is also compared instantly before the full review arrives.
-- **Everything stays on your computer**: lessons, boards and courses live in `~/Rivendell` (set `RIVENDELL_HOME` to
-  move it). The only thing that leaves is what Claude Code sends to Claude, as with any Claude Code session.
+- **Everything stays on your computer**: lessons, boards and courses live in `~/Rivendell` (or the folder chosen in
+  Settings → Library; `RIVENDELL_HOME` overrides it). What leaves it is what Claude Code sends to Claude, as with any Claude Code session, and your library if you put it in Google Drive.
 - While you work on a task, a helper session can prepare the next explanation so **Next** shows it at once. It uses
   extra Claude usage; turn it off with `RIVENDELL_PREFETCH=0`.
 

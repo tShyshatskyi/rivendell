@@ -228,6 +228,12 @@ export function App() {
           setLessonInfo(m);
           if (!userMoved.current) setView({ k: "lesson" });
           break;
+        case "handed_over":
+          lessonRef.current = null;
+          setLessonInfo(null);
+          setHandedOver(m.topic);
+          setView({ k: "home" });
+          break;
         case "chat":
           setItems((it) => reduceChat(it, m.event));
           break;
@@ -301,7 +307,15 @@ export function App() {
     setTopic("");
     go({ k: "lesson" });
   };
+  /** The topic just handed over to the other computer, shown on Home. */
+  const [handedOver, setHandedOver] = useState<string | null>(null);
+  const handOver = () => {
+    flushBoard();
+    // a moment for the board save to reach the server before the lesson lets go
+    window.setTimeout(() => conn.current?.send({ t: "hand_over" }), 400);
+  };
   const continuePractice = (slug: string, id: string) => {
+    setHandedOver(null);
     if (lessonInfo?.sessionId !== id) conn.current?.send({ t: "resume", course: slug, sessionId: id });
     go({ k: "lesson" });
   };
@@ -357,6 +371,17 @@ export function App() {
         <button className="side-switch" type="button" onClick={switchSide} title="Move the chat to the other side" aria-label="Move the chat to the other side">
           ⇄
         </button>
+        {lessonInfo && role !== "board" && (
+          <button
+            className="side-switch"
+            type="button"
+            onClick={handOver}
+            title="Continue this lesson on your other computer (it shows up on its Home once Google Drive has synced)"
+            aria-label="Continue on another computer"
+          >
+            ⇢
+          </button>
+        )}
         <button className="side-switch labelled" type="button" onClick={toggleBar} title="Hide this top bar to give the board more room" aria-label="Hide the top bar">
           ▴ Hide top bar
         </button>
@@ -497,6 +522,8 @@ export function App() {
                 lessonTopic={lessonInfo ? lessonInfo.topic : null}
                 onContinue={() => go({ k: "lesson" })}
                 onOpenCourse={(slug) => go({ k: "course", slug })}
+                onResume={continuePractice}
+                handedOver={handedOver}
               />
             )}
             {view.k === "course" && (

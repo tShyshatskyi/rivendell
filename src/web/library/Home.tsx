@@ -1,5 +1,6 @@
 // Home: a few numbers about the student, then their courses, each with its Ent.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Elsewhere } from "./Elsewhere";
 import { api, type Library } from "./api";
 import { CourseCard } from "./CourseCard";
 import { moveItem } from "./reorder";
@@ -10,6 +11,10 @@ export function Home(props: {
   lessonTopic: string | null;
   onContinue(): void;
   onOpenCourse(slug: string): void;
+  /** Continue a practice handed over from the other computer. */
+  onResume(course: string, sessionId: string): void;
+  /** The topic this computer just handed over, if any. */
+  handedOver: string | null;
 }) {
   const [lib, setLib] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +96,8 @@ export function Home(props: {
             </div>
           ))}
         </section>
+
+        <Elsewhere onContinue={props.onResume} handedOver={props.handedOver} />
 
         <div className="home-head">
           <h2>Your courses</h2>

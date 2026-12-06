@@ -1,6 +1,7 @@
 // Settings: chat side, and using Rivendell from the student's other devices (pairing, device list).
 import { useEffect, useState } from "react";
 import { TutorModel } from "./TutorModel";
+import { LibraryPlace } from "./LibraryPlace";
 import QRCode from "qrcode";
 import type { DeviceMode } from "../device";
 
@@ -106,6 +107,8 @@ export function Settings(props: {
             the lesson buttons sit on the right; ⇄ among them moves them to the other side.
           </p>
         </section>
+
+        <LibraryPlace local={isThisPC} />
 
         <section>
           <h3>Other devices</h3>
