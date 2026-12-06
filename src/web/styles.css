@@ -149,3 +149,12 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .pair-page label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
 .pair-page input { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); font: inherit; font-weight: 400; font-size: 16px; }
 .ok-text { color: #1e6b34; font-size: 14px; font-weight: 600; }
+
+/* fold away Excalidraw's style panel (it stays open while the pen is in hand) */
+.board.styles-hidden .excalidraw .selected-shape-actions { display: none; }
+.styles-toggle {
+  position: absolute; z-index: 5; top: 16px; left: 64px; height: 36px; padding: 0 12px;
+  border: 1px solid var(--line, #d9d4c7); border-radius: 8px; background: #fff; color: #333; font-size: 13px; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.styles-toggle:hover { background: #f3f1ea; }

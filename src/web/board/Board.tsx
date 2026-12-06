@@ -6,6 +6,7 @@ import "@excalidraw/excalidraw/index.css";
 import type { BoardOp } from "../../shared/protocol";
 import { renderPdfPage } from "./pdf";
 import { applyOps, elementsInFrame, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
+import { readPref, writePref } from "../prefs";
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
 
@@ -50,6 +51,13 @@ export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame
   const apiRef = useRef<Api | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const pendingBeforeApi = useRef<(() => void)[]>([]);
+  // Excalidraw keeps its style panel open while the pen is in hand; let the student fold it away
+  const [stylesHidden, setStylesHidden] = useState(() => readPref(localStorage, "rivendell.stylesHidden", ["0", "1"] as const, "0") === "1");
+  const toggleStyles = () =>
+    setStylesHidden((h) => {
+      writePref(localStorage, "rivendell.stylesHidden", h ? "0" : "1");
+      return !h;
+    });
 
   useEffect(() => {
     apiRef.current = api;
@@ -121,7 +129,16 @@ export function Board({ ref, onTaskFrame }: { ref: Ref<BoardHandle>; onTaskFrame
   }));
 
   return (
-    <div className="board">
+    <div className={stylesHidden ? "board styles-hidden" : "board"}>
+      <button
+        type="button"
+        className="styles-toggle"
+        onClick={toggleStyles}
+        aria-pressed={!stylesHidden}
+        title={stylesHidden ? "Show pen colours and thickness" : "Hide pen colours and thickness"}
+      >
+        {stylesHidden ? "🎨 Styles" : "✕ Styles"}
+      </button>
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
         initialData={{ appState: { viewBackgroundColor: "#fdfcf8", currentItemStrokeWidth: 1, currentItemRoughness: 0 } }}
