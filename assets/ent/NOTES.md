@@ -1,28 +1,28 @@
-# Ent mascot — notes (v2, 64×64)
+# Ent mascot — notes
 
-## Files
-| File | What |
-|---|---|
-| `ent-stages-64.png` / `.aseprite` | 6 growth stages, horizontal strip (64×64 each): acorn, sprout, sapling, young ent, ent, elder |
-| `ent-idle-64.png` + `.json` / `.aseprite` / `.gif` | young ent idle loop, 4 frames, tag `idle` (700 / 400 / 600 / 160 ms: rest, exhale, sway, blink) |
-| `ent-wilt-64.png` / `.aseprite` | young ent wilting, 3 levels: yellowing → drooping and tired → brown, sparse and slumped |
-| `gen_ent.py` | the generator the base frames came from (`python gen_ent.py OUT_DIR`) |
-| `v1-48px/` | the first, simpler 48×48 pass |
+**Current: v4 (`v4/`, 64×96)** — a tall, slender, wise tree-shepherd: long bark body, long arms with twig fingers,
+root legs, a long face with heavy brows, deep-set eyes with a golden glint, a long nose, a moss beard that grows with
+the stages, antler-like branches with leaf crowns, and the sprout with the golden leaf of knowledge. Elders carry a staff.
 
-All on one baseline (feet on row 59), so stages can swap in place.
+## Stages (`v4/ent-stages.png`, 7 × 64×96, feet on row 93)
+1 acorn (asleep) · 2 sprout · 3 sapling · 4 young ent · 5 ent (beard, golden-glint eyes) · 6 elder (long beard, staff)
+· 7 ancient (longest beard, blossoming crown)
 
-## Palette (16, matches the app)
-outline `#1b1712` · forest `#1f3d2b` `#2c5440` `#5f8f6b` `#a9d18e` · bark `#4a3426` `#7a5636` `#a47a52` ·
-gold `#c9a227` `#ecd67a` · parchment `#f6f1e3` · wilting `#c8bf62` `#8a8a46` · dead leaves `#a8692f` · blossom `#e3a0a8`
+## Animations (`v4/ent-s<stage>-<name>.png`, horizontal sheets; timing in `v4/ent.json`)
+| name | when in the app | frames |
+|---|---|---|
+| idle | nothing happening | breathe, sway, blink |
+| think | the tutor is checking / preparing | strokes his beard, looks up, golden motes circle |
+| joy | correct answer, topic done, new stage | arms up, sparkles |
+| sleep | long break from the course | eyes closed, slump, Z |
+| wilt | missed days (3 levels) | yellowing → tired and thinning → bare branches |
 
-## How it was made
-The base art is procedural (`gen_ent.py`): leaf clusters lit from the top-left with dark rims so they separate,
-bark with broken vertical grain and knots, eyes with a catch-light, a smile with hanging moss strands, root feet with toes.
-Frames were imported into headless Aseprite, checked with filmstrip/preview, and validated (palette, strays,
-antialiasing, outline: clean). One hand fix after import: the idle frames 1 and 4 got an outline pixel at (32, 0)
-where the crown touches the top edge.
+Stages 1–2 have only `idle`. `v4/ent-s6-elder.aseprite` holds stage 6 with all four tags (validated in Aseprite).
 
-## Compromises
-- The crown's top and the elder's root tips touch the canvas edge (outline only, nothing cut off).
-- The idle "breath" moves the whole crown by 1 px; at 1× that is subtle on purpose, at 2–4× it reads as breathing.
-- The dead stage keeps the face readable rather than fully bare branches.
+## Made with
+`gen_ent3.py` (deterministic, posable parts: limbs with their own contour, shaded bark, leaf clusters), checked with
+Aseprite (palette, strays, antialiasing: clean; the floating effects are deliberately outline-less).
+Regenerate: `python assets/ent/gen_ent3.py assets/ent/v4`.
+
+## History
+`v1-48px/` first pass · `v2-64px/` detailed tree · `concepts/` v3 chibi (rejected: too cute) and v4 previews.

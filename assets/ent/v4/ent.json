@@ -1,0 +1,285 @@
+{
+ "frameWidth": 64,
+ "frameHeight": 96,
+ "stages": {
+  "1": {
+   "idle": {
+    "file": "ent-s1-idle.png",
+    "frames": 4,
+    "durations": [
+     700,
+     500,
+     700,
+     200
+    ]
+   }
+  },
+  "2": {
+   "idle": {
+    "file": "ent-s2-idle.png",
+    "frames": 4,
+    "durations": [
+     700,
+     500,
+     700,
+     200
+    ]
+   }
+  },
+  "3": {
+   "idle": {
+    "file": "ent-s3-idle.png",
+    "frames": 4,
+    "durations": [
+     900,
+     500,
+     700,
+     160
+    ]
+   },
+   "think": {
+    "file": "ent-s3-think.png",
+    "frames": 4,
+    "durations": [
+     350,
+     350,
+     350,
+     350
+    ]
+   },
+   "joy": {
+    "file": "ent-s3-joy.png",
+    "frames": 4,
+    "durations": [
+     180,
+     180,
+     180,
+     260
+    ]
+   },
+   "sleep": {
+    "file": "ent-s3-sleep.png",
+    "frames": 4,
+    "durations": [
+     800,
+     800,
+     800,
+     800
+    ]
+   },
+   "wilt": {
+    "file": "ent-s3-wilt.png",
+    "frames": 3,
+    "durations": [
+     1000,
+     1000,
+     1000
+    ]
+   }
+  },
+  "4": {
+   "idle": {
+    "file": "ent-s4-idle.png",
+    "frames": 4,
+    "durations": [
+     900,
+     500,
+     700,
+     160
+    ]
+   },
+   "think": {
+    "file": "ent-s4-think.png",
+    "frames": 4,
+    "durations": [
+     350,
+     350,
+     350,
+     350
+    ]
+   },
+   "joy": {
+    "file": "ent-s4-joy.png",
+    "frames": 4,
+    "durations": [
+     180,
+     180,
+     180,
+     260
+    ]
+   },
+   "sleep": {
+    "file": "ent-s4-sleep.png",
+    "frames": 4,
+    "durations": [
+     800,
+     800,
+     800,
+     800
+    ]
+   },
+   "wilt": {
+    "file": "ent-s4-wilt.png",
+    "frames": 3,
+    "durations": [
+     1000,
+     1000,
+     1000
+    ]
+   }
+  },
+  "5": {
+   "idle": {
+    "file": "ent-s5-idle.png",
+    "frames": 4,
+    "durations": [
+     900,
+     500,
+     700,
+     160
+    ]
+   },
+   "think": {
+    "file": "ent-s5-think.png",
+    "frames": 4,
+    "durations": [
+     350,
+     350,
+     350,
+     350
+    ]
+   },
+   "joy": {
+    "file": "ent-s5-joy.png",
+    "frames": 4,
+    "durations": [
+     180,
+     180,
+     180,
+     260
+    ]
+   },
+   "sleep": {
+    "file": "ent-s5-sleep.png",
+    "frames": 4,
+    "durations": [
+     800,
+     800,
+     800,
+     800
+    ]
+   },
+   "wilt": {
+    "file": "ent-s5-wilt.png",
+    "frames": 3,
+    "durations": [
+     1000,
+     1000,
+     1000
+    ]
+   }
+  },
+  "6": {
+   "idle": {
+    "file": "ent-s6-idle.png",
+    "frames": 4,
+    "durations": [
+     900,
+     500,
+     700,
+     160
+    ]
+   },
+   "think": {
+    "file": "ent-s6-think.png",
+    "frames": 4,
+    "durations": [
+     350,
+     350,
+     350,
+     350
+    ]
+   },
+   "joy": {
+    "file": "ent-s6-joy.png",
+    "frames": 4,
+    "durations": [
+     180,
+     180,
+     180,
+     260
+    ]
+   },
+   "sleep": {
+    "file": "ent-s6-sleep.png",
+    "frames": 4,
+    "durations": [
+     800,
+     800,
+     800,
+     800
+    ]
+   },
+   "wilt": {
+    "file": "ent-s6-wilt.png",
+    "frames": 3,
+    "durations": [
+     1000,
+     1000,
+     1000
+    ]
+   }
+  },
+  "7": {
+   "idle": {
+    "file": "ent-s7-idle.png",
+    "frames": 4,
+    "durations": [
+     900,
+     500,
+     700,
+     160
+    ]
+   },
+   "think": {
+    "file": "ent-s7-think.png",
+    "frames": 4,
+    "durations": [
+     350,
+     350,
+     350,
+     350
+    ]
+   },
+   "joy": {
+    "file": "ent-s7-joy.png",
+    "frames": 4,
+    "durations": [
+     180,
+     180,
+     180,
+     260
+    ]
+   },
+   "sleep": {
+    "file": "ent-s7-sleep.png",
+    "frames": 4,
+    "durations": [
+     800,
+     800,
+     800,
+     800
+    ]
+   },
+   "wilt": {
+    "file": "ent-s7-wilt.png",
+    "frames": 3,
+    "durations": [
+     1000,
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}
