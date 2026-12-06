@@ -126,6 +126,12 @@ export function App() {
   type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
   const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
   const lessonRef = useRef<LessonInfo | null>(null);
+  // the app opens on Home; if a lesson is already running when it connects, it opens on that lesson instead
+  const userMoved = useRef(false);
+  const go = (v: View) => {
+    userMoved.current = true;
+    setView(v);
+  };
 
   // ---- saving the board of the running lesson: 3 s after the last change, and when leaving the page
   const boardSave = useRef<{ version: string; timer: number | null; pending: unknown }>({ version: "", timer: null, pending: null });
@@ -177,6 +183,7 @@ export function App() {
         case "lesson":
           lessonRef.current = m;
           setLessonInfo(m);
+          if (!userMoved.current) setView({ k: "lesson" });
           break;
         case "chat":
           setItems((it) => reduceChat(it, m.event));
@@ -232,17 +239,17 @@ export function App() {
     const courseSlug = view.k === "course" || view.k === "review" ? view.slug : undefined;
     conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined, courseSlug });
     setTopic("");
-    setView({ k: "lesson" });
+    go({ k: "lesson" });
   };
   const startInCourse = (slug: string, t: string) => {
     conn.current?.send({ t: "start", topic: t, courseSlug: slug });
-    setView({ k: "lesson" });
+    go({ k: "lesson" });
   };
 
   return (
     <div className={barHidden ? "app bar-hidden" : "app"}>
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => setView({ k: "home" })} title="Home: your courses and progress">
+        <button type="button" className="brand" onClick={() => go({ k: "home" })} title="Home: your courses and progress">
           <span className="logo" aria-hidden>
             🌿
           </span>
@@ -366,23 +373,23 @@ export function App() {
               <Home
                 kseCourses={courses.map((c) => c.name)}
                 lessonTopic={lessonInfo ? lessonInfo.topic : null}
-                onContinue={() => setView({ k: "lesson" })}
-                onOpenCourse={(slug) => setView({ k: "course", slug })}
+                onContinue={() => go({ k: "lesson" })}
+                onOpenCourse={(slug) => go({ k: "course", slug })}
               />
             )}
             {view.k === "course" && (
               <CoursePage
                 slug={view.slug}
-                onBack={() => setView({ k: "home" })}
+                onBack={() => go({ k: "home" })}
                 onStart={(t) => startInCourse(view.slug, t)}
-                onReview={(id) => setView({ k: "review", slug: view.slug, id })}
+                onReview={(id) => go({ k: "review", slug: view.slug, id })}
               />
             )}
             {view.k === "review" && (
               <Review
                 slug={view.slug}
                 sessionId={view.id}
-                onBack={() => setView({ k: "course", slug: view.slug })}
+                onBack={() => go({ k: "course", slug: view.slug })}
                 onPractiseAgain={(t) => startInCourse(view.slug, t)}
               />
             )}
