@@ -102,6 +102,28 @@ describe("board MCP tools", () => {
     expect(r.content[0]).toMatchObject({ type: "image", data: "UE5HREFUQQ==", mimeType: "image/png" });
   });
 
+  it("board_snapshot of a frame gone missing on the board: looks where it was and puts it back", async () => {
+    await call(client, "board_new_frame", { kind: "task", title: "Task 1" });
+    const reqs: unknown[] = [];
+    hub.attach((m: ServerMsg) =>
+      queueMicrotask(() => {
+        if (m.t === "board") {
+          browser.ops.push(...m.ops);
+          hub.receive({ t: "board_ack", reqId: m.reqId });
+        } else if (m.t === "snapshot_req") {
+          reqs.push(m.region);
+          hub.receive(m.region ? { t: "snapshot", reqId: m.reqId, pngBase64: "UkVHSU9O" } : { t: "snapshot", reqId: m.reqId, error: `Frame ${m.frameId} is not on the board` });
+        }
+      }),
+    );
+    browser.ops = [];
+    const r = await call(client, "board_snapshot", {});
+    expect(r.isError).toBeFalsy();
+    expect(r.content[0]).toMatchObject({ type: "image", data: "UkVHSU9O" });
+    expect(reqs[1]).toMatchObject({ x: expect.any(Number), w: expect.any(Number) });
+    expect(browser.ops.some((o) => o.op === "frame")).toBe(true);
+  });
+
   it("board_shapes becomes a mermaid flowchart", async () => {
     await call(client, "board_new_frame", { kind: "explain", title: "x" });
     await call(client, "board_shapes", {

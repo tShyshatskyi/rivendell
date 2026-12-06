@@ -314,8 +314,16 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         }
         const f = frameId ? L.get(frameId) : ([...L.all()].reverse().find((x) => x.kind === "task" || x.kind === "space") ?? L.latest());
         if (!f) throw new Error("There are no frames on the board yet.");
-        const png = await hub.snapshot(f.id);
-        return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+        try {
+          const png = await hub.snapshot(f.id);
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+        } catch (e) {
+          if (!/not on the board/.test((e as Error).message)) throw e;
+          // the frame went missing on the board (lost in a screen hand-off): look where it was, and put it back
+          const png = await hub.snapshot(f.id, { x: f.x, y: f.y, w: f.w, h: f.h });
+          await send([frameOp(f)]).catch(() => {});
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+        }
       }),
   );
 

@@ -1,4 +1,5 @@
 // The whiteboard: an Excalidraw canvas driven by server ops, and the source of snapshots.
+import { isDrawTool, penTouchAction } from "./penTouch";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
@@ -142,6 +143,62 @@ export function Board({
       if (frame) cancelAnimationFrame(frame);
     };
   }, [stylesHidden]);
+
+  // the pen writes, one finger moves the board, two fingers zoom (see penTouch.ts)
+  useEffect(() => {
+    const root = boardRef.current;
+    if (!root || !api || readOnly) return;
+    let penSeen = localStorage.getItem("rivendell.penSeen") === "1";
+    let lastDrawTool = "freedraw";
+    const notePen = () => {
+      if (!api.getAppState().penMode) api.updateScene({ appState: { penMode: true, penDetected: true } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      if (!penSeen) localStorage.setItem("rivendell.penSeen", "1");
+      penSeen = true;
+    };
+    if (penSeen) notePen();
+    const touches = new Set<number>();
+    let pan: { id: number; x: number; y: number; sx: number; sy: number } | null = null;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === "touch") touches.add(e.pointerId);
+      const tool = api.getAppState().activeTool.type;
+      if (isDrawTool(tool)) lastDrawTool = tool;
+      const act = penTouchAction(e.pointerType, tool, lastDrawTool, penSeen, touches.size);
+      if (act.kind === "pen") {
+        notePen();
+        if (act.switchTo) {
+          // this stroke is lost to the hand tool, the next one writes
+          e.stopPropagation();
+          api.setActiveTool({ type: act.switchTo as never });
+        }
+      } else if (act.kind === "pan") {
+        const st = api.getAppState();
+        pan = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: st.scrollX, sy: st.scrollY };
+      } else pan = null; // a second finger: Excalidraw's pinch
+    };
+    const move = (e: PointerEvent) => {
+      // a pen hovering over the board: be ready to write before it touches
+      if (e.pointerType === "pen" && !e.buttons && api.getAppState().activeTool.type === "hand") {
+        notePen();
+        api.setActiveTool({ type: lastDrawTool as never });
+        return;
+      }
+      if (!pan || e.pointerId !== pan.id || touches.size !== 1) return;
+      const z = api.getAppState().zoom.value;
+      api.updateScene({ appState: { scrollX: pan.sx + (e.clientX - pan.x) / z, scrollY: pan.sy + (e.clientY - pan.y) / z } as never, captureUpdate: CaptureUpdateAction.NEVER });
+    };
+    const up = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (pan?.id === e.pointerId) pan = null;
+    };
+    root.addEventListener("pointerdown", down, true);
+    root.addEventListener("pointermove", move, true);
+    for (const t of ["pointerup", "pointercancel"]) root.addEventListener(t, up as EventListener, true);
+    return () => {
+      root.removeEventListener("pointerdown", down, true);
+      root.removeEventListener("pointermove", move, true);
+      for (const t of ["pointerup", "pointercancel"]) root.removeEventListener(t, up as EventListener, true);
+    };
+  }, [api, readOnly]);
 
   useEffect(() => {
     apiRef.current = api;

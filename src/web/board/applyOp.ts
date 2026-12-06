@@ -88,11 +88,15 @@ export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): P
       case "shift":
         elements = elements.map((e) => (!e.isDeleted && e.y >= op.fromY ? { ...e, y: e.y + op.dy } : e));
         break;
-      case "load":
-        elements = [...elements.map((e) => ({ ...e, isDeleted: true })), ...(op.elements as El[])];
+      case "load": {
+        // the loaded scene replaces the board: one copy of each element. (Kept as a deleted copy next to the loaded
+        // one, Excalidraw may keep the deleted copy, and the next sync tells the server it was deleted.)
+        const ids = new Set((op.elements as El[]).map((e) => e.id));
+        elements = [...elements.filter((e) => !ids.has(e.id)).map((e) => ({ ...e, isDeleted: true })), ...(op.elements as El[])];
         for (const e of op.elements as El[]) loaded.add(e.id);
         files = { ...(op.files as Record<string, FileData>) };
         break;
+      }
       case "focus":
         break; // handled by the board component (camera only)
     }

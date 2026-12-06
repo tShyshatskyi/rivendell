@@ -47,6 +47,8 @@ export function connect(
     };
   };
   open();
+  // for the live checks: drop the connection as a Wi-Fi blip would (it comes back by itself)
+  (window as unknown as { __rivendellDrop?: () => void }).__rivendellDrop = () => ws?.close();
 
   return {
     send(m) {

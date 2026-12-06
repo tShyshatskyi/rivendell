@@ -187,3 +187,21 @@ describe("changes the other screen must see", () => {
     expect(v("pen2")).toBe(2);
   });
 });
+
+describe("a replay on a screen that already shows the board", () => {
+  it("keeps one live copy of each element (the sync must not tell the server they were deleted)", async () => {
+    const f1 = { id: "f1", type: "frame", x: 0, y: 0, width: 10, height: 10, version: 4, isDeleted: false };
+    const ink = { id: "ink", type: "freedraw", x: 1, y: 1, width: 2, height: 2, version: 7, isDeleted: false };
+    const stray = { id: "stray", type: "freedraw", x: 1, y: 1, width: 2, height: 2, version: 2, isDeleted: false };
+    const scene: Scene = { elements: [f1, ink, stray] as never, files: {} };
+    const next = await applyOps(scene, [{ op: "load", elements: [], files: {} }, { op: "load", elements: [f1, ink], files: {} }], deps);
+    const byId = (id: string) => next.elements.filter((e) => e.id === id);
+    expect(byId("f1")).toHaveLength(1);
+    expect(byId("f1")[0].isDeleted).toBe(false);
+    expect(byId("ink")).toHaveLength(1);
+    expect(byId("ink")[0].isDeleted).toBe(false);
+    // what the server doesn't have goes, as a deletion newer than what the screen had
+    expect(byId("stray")[0].isDeleted).toBe(true);
+    expect(Number(byId("stray")[0].version)).toBeGreaterThan(2);
+  });
+});
