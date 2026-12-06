@@ -1,5 +1,6 @@
 // Settings: chat side, and using Rivendell from the student's other devices (pairing, device list).
 import { useEffect, useState } from "react";
+import { TutorModel } from "./TutorModel";
 import QRCode from "qrcode";
 
 type Device = { id: string; name: string; created: string; lastSeen: string };
@@ -78,6 +79,8 @@ export function Settings(props: { onClose(): void; chatSide: "left" | "right"; o
             ✕
           </button>
         </div>
+
+        <TutorModel />
 
         <section>
           <h3>Layout</h3>

@@ -1,5 +1,6 @@
 // Runs the student's own coding agent (Claude Code via its ACP adapter) as the tutor.
 import { agentErrorText, retryOnRateLimit } from "./errors";
+import { findClaudeExecutable } from "./claudeExe";
 import { spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
@@ -15,12 +16,31 @@ export function claudeAgentConfig(): AgentConfig {
   const require = createRequire(import.meta.url);
   const bin = require.resolve("@zed-industries/claude-agent-acp/dist/index.js");
   // Tool search defers MCP tools behind an extra round trip; the tutor needs them immediately.
-  return { id: "claude", command: process.execPath, args: [bin], env: { ENABLE_TOOL_SEARCH: "false" } };
+  const exe = findClaudeExecutable();
+  return { id: "claude", command: process.execPath, args: [bin], env: { ENABLE_TOOL_SEARCH: "false", ...(exe ? { CLAUDE_CODE_EXECUTABLE: exe } : {}) } };
 }
 
 const DISALLOWED = ["Bash", "Edit", "Write", "NotebookEdit", "Task", "Agent", "WebFetch"];
 
-export type SessionOptions = { cwd: string; mcpUrl: string; systemPrompt: string; additionalDirectories?: string[] };
+export type TutorModels = { available: { id: string; name: string; description?: string }[]; current: string | null };
+
+/** The model list a new session reports (ACP config option "model", or the older "models" field). */
+export function modelsOf(res: unknown): TutorModels {
+  const r = (res ?? {}) as {
+    configOptions?: { id: string; currentValue?: string; options?: { value: string; name: string; description?: string | null }[] }[];
+    models?: { currentModelId?: string; availableModels?: { modelId: string; name: string; description?: string | null }[] };
+  };
+  const opt = r.configOptions?.find((o) => o.id === "model");
+  if (opt?.options?.length)
+    return { available: opt.options.map((o) => ({ id: o.value, name: o.name, ...(o.description ? { description: o.description } : {}) })), current: opt.currentValue ?? null };
+  const m = r.models;
+  return {
+    available: (m?.availableModels ?? []).map((o) => ({ id: o.modelId, name: o.name, ...(o.description ? { description: o.description } : {}) })),
+    current: m?.currentModelId ?? null,
+  };
+}
+
+export type SessionOptions = { cwd: string; mcpUrl: string; systemPrompt: string; additionalDirectories?: string[]; model?: string };
 
 export class AgentSession extends EventEmitter {
   private child: ChildProcess | null = null;
@@ -30,6 +50,8 @@ export class AgentSession extends EventEmitter {
   private busy = false;
   private turn = 0;
   private stopped = false;
+  /** The models the student's Claude Code offers, and the one in use. */
+  models: TutorModels = { available: [], current: null };
 
   constructor(
     private cfg: AgentConfig,
@@ -95,10 +117,24 @@ export class AgentSession extends EventEmitter {
           mcpServers: [{ type: "http", name: "rivendell", url: this.opts.mcpUrl, headers: [] }],
           _meta: {
             systemPrompt: this.opts.systemPrompt,
-            claudeCode: { options: { disallowedTools: DISALLOWED } },
+            // only the course folder's settings: the student's own Claude Code plugins, hooks and MCP servers would add
+            // tens of thousands of tokens to every lesson request (and hit "too many requests" sooner) for nothing
+            claudeCode: { options: { disallowedTools: DISALLOWED, settingSources: ["project", "local"] } },
           },
         })
         .start();
+      this.models = modelsOf(this.session.newSessionResponse);
+      // the adapter picks its own model after start; the student's choice is applied on top (aliases like "sonnet" work)
+      if (this.opts.model) {
+        try {
+          await ctx.request("session/set_config_option", { sessionId: this.session.sessionId, configId: "model", value: this.opts.model });
+          this.models = { ...this.models, current: this.opts.model };
+        } catch (e) {
+          this.emit("log", `could not set model ${this.opts.model}: ${e instanceof Error ? e.message : String(e)}
+`);
+        }
+      }
+      this.emit("models", this.models);
       this.status("ready");
       void this.pump();
     } catch (e) {
@@ -107,6 +143,21 @@ export class AgentSession extends EventEmitter {
       this.chat({ kind: "error", text: `Could not start the agent: ${msg}` });
       this.stop();
       throw e;
+    }
+  }
+
+  /** Switch the model of the running session (takes effect from the next turn). */
+  async setModel(model: string): Promise<boolean> {
+    if (!this.conn || !this.session) return false;
+    try {
+      await this.conn.agent.request("session/set_config_option", { sessionId: this.session.sessionId, configId: "model", value: model });
+      this.models = { ...this.models, current: model };
+      this.emit("models", this.models);
+      return true;
+    } catch (e) {
+      this.emit("log", `could not set model ${model}: ${e instanceof Error ? e.message : String(e)}
+`);
+      return false;
     }
   }
 

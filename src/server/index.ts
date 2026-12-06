@@ -15,6 +15,7 @@ import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
+import { FALLBACK_MODELS, isModelId, readTutorSettings, writeTutorSettings, type ModelInfo } from "./tutorSettings";
 import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
 
@@ -127,6 +128,7 @@ export async function startServer(
         mcpUrl,
         systemPrompt: loadSystemPrompt(),
         additionalDirectories: lesson?.dirs ?? [],
+        model: readTutorSettings(libraryRoot()).model,
       });
       a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[prep] ${l}`));
       return a;
@@ -209,8 +211,13 @@ export async function startServer(
       mcpUrl: `${url}/mcp`,
       systemPrompt: loadSystemPrompt(),
       additionalDirectories: course ? [course.dir] : [],
+      model: readTutorSettings(libraryRoot()).model,
     });
     agent = a;
+    // remember what this Claude Code offers, so Settings can list it even before the next lesson
+    a.on("models", (m: { available: ModelInfo[] }) => {
+      if (m.available.length) writeTutorSettings(libraryRoot(), { knownModels: m.available });
+    });
     a.on("chat", (e: ChatEvent) => agent === a && pushChat(e));
     a.on("status", (s: AgentStatus, d?: string) => {
       if (agent !== a) return;
@@ -328,6 +335,23 @@ export async function startServer(
       if (browserDevice?.id === id) browser?.close(4003, "device removed");
       res.writeHead(204).end();
       return;
+    }
+    if (u.pathname === "/api/tutor" && req.method === "GET") {
+      const t = readTutorSettings(libraryRoot());
+      return void json(res, 200, { model: t.model, available: t.knownModels ?? FALLBACK_MODELS });
+    }
+    if (u.pathname === "/api/tutor" && req.method === "POST") {
+      let body: { model?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      if (!isModelId(body.model)) return void json(res, 400, { error: "bad model" });
+      writeTutorSettings(libraryRoot(), { model: body.model });
+      // the running lesson switches now; its context is kept
+      const applied = agent ? await agent.setModel(body.model) : false;
+      return void json(res, 200, { model: body.model, applied });
     }
     if (u.pathname === "/api/remote" && req.method === "GET") {
       let serving = false;
