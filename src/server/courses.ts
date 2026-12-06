@@ -9,6 +9,7 @@ import path from "node:path";
 import type { ChatEvent, LessonPlan } from "../shared/protocol";
 import { readEnt } from "./ent";
 import { libraryRoot } from "./library";
+import { writeJsonAtomic } from "./fsjson";
 
 /** A topic; `sources` are material paths (as materials_list gives them) and `note` a line about it, both from the course agent. */
 export type Topic = { id: string; title: string; created: string; note?: string; sources?: string[] };
@@ -57,13 +58,8 @@ function readJson<T>(file: string): T | null {
   }
 }
 
-/** Write through a temp file, so a crash mid-write never leaves half a JSON behind. */
-function writeJson(file: string, data: unknown): void {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, typeof data === "string" ? data : JSON.stringify(data, null, 2));
-  renameSync(tmp, file);
-}
+/** Write through a temp file, so a crash mid-write (or Drive syncing it) never sees half a JSON. */
+const writeJson = writeJsonAtomic;
 
 /** Folders made before course.json existed: the title is in the AGENTS.md header. */
 function legacyTitle(dir: string, slug: string): string {
@@ -91,7 +87,14 @@ export function readCourse(slug: string): CourseFile | null {
 }
 
 export function writeCourse(slug: string, c: CourseFile): void {
-  writeJson(path.join(coursesDir(), slug, "course.json"), c);
+  const file = path.join(coursesDir(), slug, "course.json");
+  // a course file that is there but unreadable is mid-sync (another computer changed it): what was read from it is
+  // incomplete, so writing would wipe its topics; the change is dropped instead
+  if (existsSync(file) && readJson(file) === null) {
+    console.warn(`[rivendell] ${slug}/course.json is being synced; change not saved`);
+    return;
+  }
+  writeJson(file, c);
 }
 
 /** Makes sure course.json exists with this title (and KSE link); keeps the topics already there. */

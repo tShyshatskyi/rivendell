@@ -98,6 +98,14 @@ export class BoardHub {
     return [{ op: "load", elements: [...this.els.values()], files: { ...this.files } }, ...this.history.slice(this.syncedAt)];
   }
 
+  /** The board as the editing device last synced it (live elements, used files), if it includes every tutor batch. */
+  savedScene(): { elements: unknown[]; files: Record<string, unknown> } | null {
+    if (!this.els.size || this.syncedAt < this.history.length) return null;
+    const live = [...this.els.values()].filter((e) => !(e as { isDeleted?: boolean }).isDeleted);
+    const used = new Set(live.map((e) => (e as { fileId?: unknown }).fileId).filter((f): f is string => typeof f === "string"));
+    return { elements: live, files: Object.fromEntries(Object.entries(this.files).filter(([id]) => used.has(id))) };
+  }
+
   /** The device was just sent a replay: what it syncs next includes everything so far. */
   replayed(): void {
     this.replayedAt = this.history.length;

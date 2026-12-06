@@ -1,13 +1,14 @@
 // The on-disk library: <root>/courses/<slug>/ is a course workspace and the agent's cwd.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { writeFileAtomic } from "./fsjson";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { loadSystemPrompt } from "./tutor/messages";
+import { currentLibrary, deviceDir } from "./place";
 
-export function libraryRoot(): string {
-  return process.env.RIVENDELL_HOME ?? path.join(homedir(), "Rivendell");
-}
+/** The library: RIVENDELL_HOME, else the folder chosen on this computer (Settings), else ~/Rivendell. */
+export const libraryRoot = currentLibrary;
+export { deviceDir };
 
 export function slugify(s: string): string {
   const slug = s
@@ -23,6 +24,10 @@ export function ensureCourse(slug: string, title: string): string {
   const dir = path.join(libraryRoot(), "courses", slug);
   mkdirSync(path.join(dir, "materials"), { recursive: true });
   const instructions = `<!-- Rivendell course: ${title}. Generated; edits are overwritten on start. -->\n\n${loadSystemPrompt()}`;
-  for (const f of ["AGENTS.md", "GEMINI.md"]) writeFileSync(path.join(dir, f), instructions, "utf8");
+  // rewritten only when it changed, so two computers starting lessons don't keep re-uploading it to Drive
+  for (const f of ["AGENTS.md", "GEMINI.md"]) {
+    const file = path.join(dir, f);
+    if (!existsSync(file) || readFileSync(file, "utf8") !== instructions) writeFileAtomic(file, instructions);
+  }
   return dir;
 }

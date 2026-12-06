@@ -1,5 +1,6 @@
 // Which model the tutor runs on, kept in <library>/settings.json so it travels with the library.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeJsonAtomic } from "./fsjson";
 import path from "node:path";
 
 export const DEFAULT_MODEL = "sonnet";
@@ -39,6 +40,5 @@ export function readTutorSettings(root: string): TutorSettings {
 }
 
 export function writeTutorSettings(root: string, next: Partial<TutorSettings>): void {
-  mkdirSync(root, { recursive: true });
-  writeFileSync(fileOf(root), JSON.stringify({ ...readRaw(root), ...next }, null, 2));
+  writeJsonAtomic(fileOf(root), { ...readRaw(root), ...next });
 }

@@ -1,6 +1,7 @@
 // Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
 import http from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +25,8 @@ import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
 import { BOARD_LIMIT, SessionRecorder, addTopic, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
 import { computeStats } from "./stats";
+import { BEAT_MS, Presence, type HandOver } from "./presence";
+import { currentLibrary, moveDeviceFiles, readPlace, useLibrary, writePlace } from "./place";
 import { FALLBACK_MODELS, isModelId, readTutorSettings, writeTutorSettings, type ModelInfo } from "./tutorSettings";
 import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
@@ -115,6 +118,8 @@ export type ServerOptions = {
   curatorAgent?: (mcpUrl: string) => CuratorAgent;
   /** The PC's Tailscale name. Omitted: detected in the background; null: no remote access (tests). */
   remoteHost?: string | null;
+  /** This computer's name in the shared library (default: the hostname). */
+  computerName?: string;
 };
 
 export async function startServer(
@@ -123,7 +128,10 @@ export async function startServer(
   const hub = new BoardHub();
   let remoteHost: string | null = opts.remoteHost ?? null;
   if (opts.remoteHost === undefined) void detectRemoteHost().then((h) => (remoteHost = h));
-  const devices = new DeviceStore(path.join(libraryRoot(), "devices.json"));
+  const devices = new DeviceStore(moveDeviceFiles());
+  /** Other computers on the same library (Google Drive): who has Rivendell open, and lessons handed over. */
+  const presence = new Presence(libraryRoot, opts.computerName ?? hostname());
+  let handedOver: HandOver | null = null;
   /** The device behind each browser socket, so removing a device can cut it off. */
   const deviceOf = new Map<WebSocket, { id: string | null; name: string }>();
   const accessOf = (req: http.IncomingMessage): Access =>
@@ -280,6 +288,13 @@ export async function startServer(
   /** The last few lessons, so a board saved just as a new lesson starts still reaches its own lesson. */
   const recentRecorders: SessionRecorder[] = [];
   let lessonMsg: Extract<ServerMsg, { t: "lesson" }> | null = null;
+  const beat = () =>
+    presence.beat(Date.now(), lessonMsg ? { course: lessonMsg.course, topic: lessonMsg.topic, sessionId: lessonMsg.sessionId } : null, {
+      url: remoteHost ? `https://${remoteHost}` : null,
+      handedOver,
+    });
+  const beatTimer = setInterval(beat, BEAT_MS);
+  beatTimer.unref?.();
   /** The plan the tutor keeps for this lesson; saved with the lesson and shown above the chat. */
   const planStore = new PlanStore(undefined, (plan) => {
     if (plan) recorder?.savePlan(plan);
@@ -332,6 +347,13 @@ export async function startServer(
       pushChat({ kind: "error", text: "That practice couldn't be found any more." });
       return;
     }
+    const busy = resume ? presence.busyElsewhere(resume.slug, resume.id, Date.now()) : null;
+    if (busy) {
+      // not recorded into whatever lesson is open here
+      send({ t: "chat", event: { kind: "error", text: `This practice is open on ${busy} right now. Press “Continue on another computer” there first, or open ${busy}'s Rivendell from Home.` } });
+      return;
+    }
+    if (resume && handedOver?.sessionId === resume.id) handedOver = null; // taken back here
     if (resume) {
       courseSlug = resume.slug;
       newTopic = saved!.meta.topic;
@@ -373,6 +395,7 @@ export async function startServer(
     entMsg = { t: "ent", stage: ent.state.stage, awayDays: ent.awayDays };
     send(entMsg);
     send(lessonMsg);
+    beat();
     let resumeText: string | null = null;
     if (saved) {
       chatLog = [...saved.chat];
@@ -449,6 +472,30 @@ export async function startServer(
         if (recorder?.meta.id === m.sessionId && lessonMsg) send(lessonMsg);
         else if (isCourseSlug(m.course) && isSessionId(m.sessionId)) void startLesson("", undefined, undefined, undefined, { slug: m.course, id: m.sessionId });
         return;
+      case "hand_over": {
+        if (!lessonMsg || !recorder) return;
+        const scene = hub.savedScene();
+        if (scene) recorder.saveBoard(JSON.stringify(scene));
+        recorder.flush();
+        handedOver = { course: lessonMsg.course, topic: lessonMsg.topic, sessionId: lessonMsg.sessionId, updated: recorder.meta.updated };
+        const gone = lessonMsg.topic;
+        agent?.stop();
+        agent = null;
+        prefetcher.stop();
+        prefetchedFor = null;
+        recorder = null;
+        lessonMsg = null;
+        topic = "";
+        chatLog = [];
+        planStore.plan = null;
+        hub.reset();
+        send({ t: "plan", plan: null });
+        send({ t: "reset" });
+        setStatus("idle");
+        send({ t: "handed_over", topic: gone });
+        beat();
+        return;
+      }
       case "restart":
         if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession);
         return;
@@ -742,6 +789,57 @@ export async function startServer(
       }
       return void json(res, target.saveBoard(text) ? 200 : 500, {});
     }
+    // ---- one library on two computers
+    if (u.pathname === "/api/presence" && req.method === "GET") {
+      const now = Date.now();
+      const handOvers = presence
+        .handOvers(now)
+        .filter((h) => h.handedOver!.sessionId !== lessonMsg?.sessionId)
+        .flatMap((h) => {
+          const ho = h.handedOver!;
+          const meta = readSession(ho.course, ho.sessionId)?.meta;
+          const got = meta ? Date.parse(meta.updated) : NaN;
+          const want = Date.parse(ho.updated);
+          // continued somewhere since the hand-over: no longer offered
+          if (Number.isFinite(got) && Number.isFinite(want) && got > want + 5000) return [];
+          return [{ from: h.name, course: ho.course, topic: ho.topic, sessionId: ho.sessionId, at: h.seen, ready: Number.isFinite(got) && got >= want }];
+        });
+      return void json(res, 200, { here: presence.name, others: presence.others(now), handOvers });
+    }
+    if (u.pathname === "/api/place" && req.method === "GET") {
+      const place = readPlace();
+      return void json(res, 200, {
+        library: currentLibrary(),
+        fixed: !!process.env.RIVENDELL_HOME,
+        materials: materialsRoot(),
+        materialsChosen: place.materials ?? null,
+        computer: presence.name,
+      });
+    }
+    if (u.pathname === "/api/place" && req.method === "POST") {
+      if (access !== "local") return void json(res, 403, { error: "Change folders on the computer itself" });
+      let body: { library?: unknown; materials?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      if (typeof body.materials === "string") {
+        const m = body.materials.trim();
+        if (!path.isAbsolute(m) || !existsSync(m)) return void json(res, 400, { error: "That materials folder doesn't exist." });
+        writePlace({ materials: m });
+      }
+      if (typeof body.library === "string") {
+        if (process.env.RIVENDELL_HOME) return void json(res, 409, { error: "The library is set by RIVENDELL_HOME." });
+        if (lessonMsg) return void json(res, 409, { error: "Finish or hand over the lesson first." });
+        presence.leave();
+        const r = useLibrary(body.library.trim());
+        beat();
+        if (!r.ok) return void json(res, 400, { error: r.error });
+        return void json(res, 200, { library: currentLibrary(), copied: r.copied });
+      }
+      return void json(res, 200, { library: currentLibrary() });
+    }
     if (u.pathname === "/api/tutor" && req.method === "GET") {
       const t = readTutorSettings(libraryRoot());
       return void json(res, 200, { model: t.model, available: t.knownModels ?? FALLBACK_MODELS });
@@ -889,6 +987,7 @@ export async function startServer(
   }
 
   await new Promise<void>((resolve) => server.listen(opts.port ?? 4646, "127.0.0.1", resolve));
+  beat();
   const addr = server.address();
   url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : opts.port}`;
 
@@ -896,6 +995,8 @@ export async function startServer(
     url,
     prefetchNow: maybePrefetch,
     async close() {
+      clearInterval(beatTimer);
+      presence.leave(true);
       agent?.stop();
       prefetcher.stop();
       wss.clients.forEach((c) => c.terminate());

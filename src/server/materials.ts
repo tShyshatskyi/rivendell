@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { readPlace } from "./place";
 
 export type MaterialKind = "lecture" | "seminar" | "answers" | "syllabus" | "homework" | "practice" | "notes" | "other";
 export type Material = { path: string; name: string; section: string; kind: MaterialKind };
@@ -22,9 +23,11 @@ export function classify(name: string): MaterialKind {
   return "other";
 }
 
-/** Where course folders live: RIVENDELL_MATERIALS, else the kse-moodle-sync root, else none. */
+/** Where course folders live: RIVENDELL_MATERIALS, else the folder chosen on this computer, else the kse-moodle-sync root. */
 export function materialsRoot(): string | null {
   if (process.env.RIVENDELL_MATERIALS) return process.env.RIVENDELL_MATERIALS;
+  const chosen = readPlace().materials;
+  if (chosen && existsSync(chosen)) return chosen;
   try {
     const cfg = JSON.parse(readFileSync(path.join(homedir(), ".kse-moodle-sync.json"), "utf8")) as { root?: string };
     if (cfg.root && existsSync(cfg.root)) return cfg.root;

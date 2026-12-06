@@ -1,5 +1,6 @@
 // The Ent of a course: its growth stage and when the student last visited, in <workspace>/ent.json.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeJsonAtomic } from "./fsjson";
 import path from "node:path";
 
 export type EntState = { stage: number; lastSeen?: string };
@@ -24,7 +25,7 @@ export function touchEnt(dir: string, now: Date): { state: EntState; awayDays: n
   const awayDays = Number.isFinite(last) ? Math.max(0, Math.floor((now.getTime() - last) / DAY_MS)) : 0;
   const state: EntState = { stage: prev.stage, lastSeen: now.toISOString() };
   try {
-    writeFileSync(fileOf(dir), JSON.stringify(state, null, 2));
+    writeJsonAtomic(fileOf(dir), state);
   } catch {
     // an unwritable workspace only loses the visit record
   }

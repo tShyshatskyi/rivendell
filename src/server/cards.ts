@@ -1,6 +1,7 @@
 // Flashcards the tutor writes during a lesson; shown while the student waits for the agent.
 // Phase 4 will schedule them with FSRS; for now: least-recently-shown first, "again" cards first.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { writeJsonAtomic } from "./fsjson";
 
 export type Grade = "again" | "hard" | "good";
 export type Card = { id: string; front: string; back: string; created: string; grades: Grade[]; lastShown?: number };
@@ -68,6 +69,6 @@ export class CardDeck {
   }
 
   private save(): void {
-    if (this.file) writeFileSync(this.file, JSON.stringify({ cards: this.cards }, null, 2), "utf8");
+    if (this.file) writeJsonAtomic(this.file, { cards: this.cards });
   }
 }

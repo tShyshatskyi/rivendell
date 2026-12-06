@@ -1,7 +1,8 @@
 // The student's paired devices (tablet, second laptop). A device proves itself with a long random token; only its
 // SHA-256 hash is stored. New devices join with a one-time code shown as a QR code on the PC.
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeJsonAtomic } from "./fsjson";
 import path from "node:path";
 
 export type Device = { id: string; name: string; created: string; lastSeen: string };
@@ -87,7 +88,6 @@ export class DeviceStore {
   }
 
   private save(): void {
-    mkdirSync(path.dirname(this.file), { recursive: true });
-    writeFileSync(this.file, JSON.stringify({ devices: this.devices }, null, 2));
+    writeJsonAtomic(this.file, { devices: this.devices });
   }
 }

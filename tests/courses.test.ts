@@ -104,3 +104,14 @@ describe("continuing a recorded lesson", () => {
     expect(SessionRecorder.resume("macro", "2026-01-01-0000-dead")).toBeNull();
   });
 });
+
+describe("a course file caught mid-sync", () => {
+  it("is never overwritten with an empty topic list", () => {
+    upsertCourse("synced", "Synced");
+    addTopic("synced", "IS-LM");
+    const file = path.join(courseDir("synced"), "course.json");
+    writeFileSync(file, '{"title":"Synced","topics":[{"id":"a1","ti');
+    addTopic("synced", "AD-AS");
+    expect(readFileSync(file, "utf8")).toBe('{"title":"Synced","topics":[{"id":"a1","ti');
+  });
+});

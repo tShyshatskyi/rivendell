@@ -72,7 +72,9 @@ export type ServerMsg =
   | { t: "lesson"; course: string; courseTitle: string; topic: string; sessionId: string }
   | { t: "plan"; plan: LessonPlan | null }
   /** Another screen took over; this one is closed with code 4001 right after. */
-  | { t: "replaced"; by: string };
+  | { t: "replaced"; by: string }
+  /** This computer let the lesson go: continue it on the other one. */
+  | { t: "handed_over"; topic: string };
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }
@@ -93,6 +95,7 @@ export type ClientMsg =
   | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest }
   /** Continue a saved practice where it stopped. */
   | { t: "resume"; course: string; sessionId: string }
+  | { t: "hand_over" }
   | { t: "restart" }
   | { t: "card_next" }
   | { t: "card_grade"; id: string; grade: "again" | "hard" | "good" }
