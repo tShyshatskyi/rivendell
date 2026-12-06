@@ -141,18 +141,48 @@ async function main() {
     note("drew an answer on the board");
     await shot(page, "4-answer.png");
 
-    // 4) check with confidence 3
+    // 4) check with confidence 3 (fill the answer box if the task has one)
+    if (await page.$(".answer-box input")) {
+      await page.fill(".answer-box input", "0");
+      note(`answer box: ${await page.$eval(".answer-box label", (l) => (l as HTMLElement).innerText)}`);
+    }
     const tCheck = Date.now();
     const before = await agentCount(page);
     await page.click(".actions button.primary");
     await page.click("text=Fairly sure");
     await waitFor(page, "first feedback text", async () => (await agentCount(page)) > before, 180000);
     note(`check → first text: ${((Date.now() - tCheck) / 1000).toFixed(1)}s`);
+    await page.waitForTimeout(3500);
+    const wait = await page.$(".wait-card");
+    note(`wait card during check: ${wait ? (await wait.innerText()).replace(/\s+/g, " ").slice(0, 160) : "none"}`);
+    if (wait && (await page.$(".wait-card input"))) {
+      await page.fill(".wait-card input", "the direction of the shift in c)");
+      await page.click(".wait-card button[type=submit]");
+    }
     await waitIdle(page, "check finished");
     note(`feedback: ${(await lastAgentText(page)).slice(0, 600)}`);
     await shot(page, "5-feedback.png");
     await shotAll(page, "6-whole-board.png");
     note(`first board op after request: ${(firstBoardOp / 1000).toFixed(1)}s`);
+
+    // 5) Next: instant if the helper has the step ready
+    const quick = await page.$$eval(".quick", (els) => els.map((e) => (e as HTMLElement).innerText));
+    note(`quick verdicts: ${quick.join(" | ") || "none"}`);
+    const framesBefore = await page.evaluate(() => (window as unknown as { __rivendellBoard: { getSceneElements(): { type: string }[] } }).__rivendellBoard.getSceneElements().filter((e) => e.type === "frame").length);
+    const tNext = Date.now();
+    await page.click("text=Next");
+    await waitFor(
+      page,
+      "next step on board",
+      async () =>
+        (await page.evaluate(() => (window as unknown as { __rivendellBoard: { getSceneElements(): { type: string }[] } }).__rivendellBoard.getSceneElements().filter((e) => e.type === "frame").length)) > framesBefore + 1,
+      240000,
+    );
+    note(`Next → new frames on board: ${((Date.now() - tNext) / 1000).toFixed(1)}s`);
+    await waitIdle(page, "after next");
+    note(`after next: ${(await lastAgentText(page)).slice(0, 400)}`);
+    await shot(page, "7-next.png");
+    await shotAll(page, "8-whole-board.png");
   } catch (e) {
     note(`FAILED: ${(e as Error).message}`);
     await shot(page, "error.png").catch(() => {});
