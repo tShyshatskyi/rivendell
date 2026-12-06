@@ -45,7 +45,13 @@ export function PairPage() {
         }}
       >
         <h2>🌿 Connect to Rivendell</h2>
-        <p className="hint">This device will be remembered, so you only do this once.</p>
+        {code ? (
+          <p className="hint">This device will be remembered, so you only do this once.</p>
+        ) : (
+          <p className="hint">
+            This device isn't paired yet. On the PC open ⚙ Settings → Connect a device, then scan the QR code or type the code here.
+          </p>
+        )}
         <label>
           Code from the PC
           <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="off" />

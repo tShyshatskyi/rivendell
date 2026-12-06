@@ -9,6 +9,7 @@ import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
 import { readPref, writePref } from "./prefs";
 import { Settings } from "./settings/Settings";
+import { needsPairing } from "./settings/needsPairing";
 
 type Side = "left" | "right";
 
@@ -106,7 +107,10 @@ export function App() {
 
   useEffect(() => {
     fetch("/api/courses")
-      .then((r) => r.json())
+      .then((r) => {
+        if (needsPairing(r.status)) location.replace("/pair");
+        return r.json();
+      })
       .then((list: { name: string }[]) => setCourses(list))
       .catch(() => setCourses([]));
   }, []);
