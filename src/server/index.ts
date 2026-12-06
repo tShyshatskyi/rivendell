@@ -401,7 +401,10 @@ export async function startServer(
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, who));
   });
   wss.on("connection", (ws: WebSocket, who: { id: string | null; name: string }) => {
-    browser?.close();
+    if (browser) {
+      browser.send(JSON.stringify({ t: "replaced", by: who.name } satisfies ServerMsg));
+      browser.close(4001, "replaced");
+    }
     browser = ws;
     browserDevice = who;
     const detach = hub.attach(send);

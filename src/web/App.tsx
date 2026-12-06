@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentStatus, ServerMsg } from "../shared/protocol";
-import { connect, type Connection } from "./ws";
+import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
 import { WaitCard, type Flashcard } from "./wait/WaitCard";
@@ -25,6 +25,7 @@ export function App() {
   const board = useRef<BoardHandle>(null);
   const conn = useRef<Connection | null>(null);
   const [online, setOnline] = useState(false);
+  const [stopped, setStopped] = useState<Stopped | null>(null);
   const [status, setStatus] = useState<AgentStatus>("idle");
   const [detail, setDetail] = useState<string | undefined>();
   const [topic, setTopic] = useState("");
@@ -152,11 +153,12 @@ export function App() {
     const c = connect(handle, (open) => {
       setOnline(open);
       if (open) {
+        setStopped(null);
         // the server replays chat and board on connect
         setItems([]);
         board.current?.reset();
       }
-    });
+    }, setStopped);
     conn.current = c;
     return () => c.close();
   }, []);
@@ -203,7 +205,7 @@ export function App() {
         </button>
         <div className={`status ${online ? status : "offline"}`} title={detail}>
           <span className="dot" />
-          {online ? STATUS_TEXT[status] : "Reconnecting…"}
+          {online ? STATUS_TEXT[status] : stopped ? "Open elsewhere" : "Reconnecting…"}
           {status === "error" && activeTopic && (
             <button className="ghost" onClick={() => conn.current?.send({ t: "restart" })}>
               Restart
@@ -257,6 +259,22 @@ export function App() {
         />
         <Board ref={board} onTaskFrame={setTaskFrame} />
       </main>
+      {stopped && (
+        <div className="stopped" role="dialog" aria-modal="true">
+          <div className="stopped-card">
+            {stopped.kind === "replaced" ? (
+              <>
+                <p>Rivendell is open on {stopped.by}.</p>
+                <button className="primary" onClick={() => conn.current?.reconnect()}>
+                  Use here
+                </button>
+              </>
+            ) : (
+              <p>This device was removed. Pair it again from Settings on the PC.</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

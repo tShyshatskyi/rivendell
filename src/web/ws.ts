@@ -1,12 +1,19 @@
 // Typed WebSocket client with automatic reconnect.
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
 
-export type Connection = { send(m: ClientMsg): void; close(): void };
+export type Connection = { send(m: ClientMsg): void; close(): void; reconnect(): void };
+export type Stopped = { kind: "replaced"; by: string } | { kind: "removed" };
 
-export function connect(onMessage: (m: ServerMsg) => void, onOpenChange: (open: boolean) => void): Connection {
+/** 4001: another screen took over; 4003: this device was removed. Reconnecting would fight over the lesson. */
+export function shouldRetry(code: number): boolean {
+  return code !== 4001 && code !== 4003;
+}
+
+export function connect(onMessage: (m: ServerMsg) => void, onOpenChange: (open: boolean) => void, onStopped: (why: Stopped) => void = () => {}): Connection {
   let ws: WebSocket | null = null;
   let closed = false;
   let retry = 500;
+  let replacedBy = "another screen";
 
   const open = () => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -17,14 +24,21 @@ export function connect(onMessage: (m: ServerMsg) => void, onOpenChange: (open: 
     };
     ws.onmessage = (e) => {
       try {
-        onMessage(JSON.parse(e.data as string) as ServerMsg);
+        const m = JSON.parse(e.data as string) as ServerMsg;
+        if (m.t === "replaced") replacedBy = m.by;
+        else onMessage(m);
       } catch (err) {
         console.error("bad message", err);
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       onOpenChange(false);
-      if (!closed) setTimeout(open, (retry = Math.min(retry * 2, 5000)));
+      if (closed) return;
+      if (!shouldRetry(e.code)) {
+        onStopped(e.code === 4001 ? { kind: "replaced", by: replacedBy } : { kind: "removed" });
+        return;
+      }
+      setTimeout(open, (retry = Math.min(retry * 2, 5000)));
     };
   };
   open();
@@ -36,6 +50,11 @@ export function connect(onMessage: (m: ServerMsg) => void, onOpenChange: (open: 
     close() {
       closed = true;
       ws?.close();
+    },
+    reconnect() {
+      if (ws && ws.readyState !== WebSocket.CLOSED) return;
+      retry = 500;
+      open();
     },
   };
 }

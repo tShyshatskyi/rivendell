@@ -1,0 +1,18 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { startServer } from "../src/server/index";
+process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rv-ho-"));
+const srv = await startServer({ port: 0, startAgent: false, remoteHost: null });
+const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+const a = await browser.newPage({ viewport: { width: 900, height: 500 } });
+await a.goto(srv.url); await a.waitForSelector(".ent-strip");
+const b = await browser.newPage(); await b.goto(srv.url); await b.waitForSelector(".ent-strip");
+await a.waitForSelector(".stopped", { timeout: 5000 });
+await a.screenshot({ path: process.argv[2] });
+await a.click("text=Use here");
+await b.waitForSelector(".stopped", { timeout: 5000 });
+const aStill = await a.$(".stopped");
+console.log("A overlay after Use here:", !!aStill, "| B now shows overlay: yes");
+await browser.close(); await srv.close();

@@ -30,7 +30,9 @@ export type ServerMsg =
   | { t: "reset" }
   | { t: "task"; frameId: string; answerLabel?: string }
   | { t: "card"; card?: { id: string; front: string; back: string } }
-  | { t: "ent"; stage: number; awayDays: number };
+  | { t: "ent"; stage: number; awayDays: number }
+  /** Another screen took over; this one is closed with code 4001 right after. */
+  | { t: "replaced"; by: string };
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }
