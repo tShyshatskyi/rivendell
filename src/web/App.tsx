@@ -222,8 +222,8 @@ export function App() {
         <button className="side-switch" type="button" onClick={switchSide} title="Move the chat to the other side" aria-label="Move the chat to the other side">
           ⇄
         </button>
-        <button className="side-switch" type="button" onClick={toggleBar} title="Hide this bar (more room for the board)" aria-label="Hide the top bar">
-          ▴
+        <button className="side-switch labelled" type="button" onClick={toggleBar} title="Hide this top bar to give the board more room" aria-label="Hide the top bar">
+          ▴ Hide top bar
         </button>
         {canFullscreen && (
           <button
@@ -298,8 +298,8 @@ export function App() {
         <Board ref={board} onTaskFrame={setTaskFrame}>
           {barHidden && (
             <div className="view-pill">
-              <button type="button" onClick={toggleBar} title="Show Rivendell's top bar">
-                ▾ Bar
+              <button type="button" onClick={toggleBar} title="Show Rivendell's top bar again">
+                ▾ Show top bar
               </button>
               {canFullscreen && (
                 <button type="button" onClick={() => void toggleFullscreen(document)} title={fullscreen ? "Leave full screen" : "Full screen: hide the browser too"}>

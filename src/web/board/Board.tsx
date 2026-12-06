@@ -58,6 +58,41 @@ export function Board({ ref, onTaskFrame, children }: { ref: Ref<BoardHandle>; o
       writePref(localStorage, "rivendell.stylesHidden", h ? "0" : "1");
       return !h;
     });
+  // Where Excalidraw's panel is (it exists only while a tool or selection has styles), so the ✕ can sit on its corner
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [panel, setPanel] = useState<{ x: number; top: number } | "hidden" | null>(null);
+  useEffect(() => {
+    const root = boardRef.current;
+    if (!root) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const el = root.querySelector<HTMLElement>(".selected-shape-actions");
+      let next: typeof panel = null;
+      if (el && el.offsetParent === null) next = "hidden";
+      else if (el) {
+        const b = root.getBoundingClientRect();
+        // the section itself has no width; the visible card is the widest box inside it
+        const r = [el, ...el.querySelectorAll<HTMLElement>(".Island, .App-menu__left")]
+          .map((n) => n.getBoundingClientRect())
+          .reduce((a, b) => (b.width > a.width ? b : a));
+        next = { x: Math.round(r.right - b.left), top: Math.round(r.top - b.top) };
+      }
+      setPanel((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    const mo = new MutationObserver(schedule);
+    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      mo.disconnect();
+      window.removeEventListener("resize", schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [stylesHidden]);
 
   useEffect(() => {
     apiRef.current = api;
@@ -129,16 +164,24 @@ export function Board({ ref, onTaskFrame, children }: { ref: Ref<BoardHandle>; o
   }));
 
   return (
-    <div className={stylesHidden ? "board styles-hidden" : "board"}>
-      <button
-        type="button"
-        className="styles-toggle"
-        onClick={toggleStyles}
-        aria-pressed={!stylesHidden}
-        title={stylesHidden ? "Show pen colours and thickness" : "Hide pen colours and thickness"}
-      >
-        {stylesHidden ? "🎨 Styles" : "✕ Styles"}
-      </button>
+    <div ref={boardRef} className={stylesHidden ? "board styles-hidden" : "board"}>
+      {panel === "hidden" && (
+        <button type="button" className="styles-toggle" onClick={toggleStyles} title="Show pen colours and thickness">
+          🎨 Styles
+        </button>
+      )}
+      {panel && panel !== "hidden" && (
+        <button
+          type="button"
+          className="styles-close"
+          style={{ left: panel.x, top: panel.top }}
+          onClick={toggleStyles}
+          title="Fold the styles into a button"
+          aria-label="Fold the styles into a button"
+        >
+          ✕
+        </button>
+      )}
       {children}
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
