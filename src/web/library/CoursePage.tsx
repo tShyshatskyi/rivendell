@@ -7,6 +7,38 @@ export function CoursePage(props: { slug: string; onBack(): void; onStart(topic:
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newTopic, setNewTopic] = useState("");
+  /** What is being renamed: the course ("course") or a topic id, with the text typed so far. */
+  const [editing, setEditing] = useState<{ what: string; text: string } | null>(null);
+
+  const saveName = async () => {
+    if (!editing || !editing.text.trim()) return;
+    try {
+      if (editing.what === "course") await api.renameCourse(props.slug, editing.text.trim());
+      else await api.renameTopic(props.slug, editing.what, editing.text.trim());
+      setEditing(null);
+      setError(null);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const nameForm = (label: string) => (
+    <form
+      className="rename-inline"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void saveName();
+      }}
+    >
+      <input autoFocus aria-label={label} value={editing!.text} onChange={(e) => setEditing({ ...editing!, text: e.target.value })} onKeyDown={(e) => e.key === "Escape" && setEditing(null)} />
+      <button className="primary" type="submit" disabled={!editing!.text.trim()}>
+        Save
+      </button>
+      <button type="button" className="ghost" onClick={() => setEditing(null)}>
+        Cancel
+      </button>
+    </form>
+  );
 
   const load = useCallback(() => api.course(props.slug).then(setCourse, () => setError("Couldn't load this course.")), [props.slug]);
   useEffect(() => {
@@ -38,7 +70,18 @@ export function CoursePage(props: { slug: string; onBack(): void; onStart(topic:
         <button type="button" className="back-link" onClick={props.onBack}>
           ← All courses
         </button>
-        <h2 className="course-page-title">{course?.title ?? "…"}</h2>
+        {editing?.what === "course" ? (
+          nameForm("Course name")
+        ) : (
+          <h2 className="course-page-title">
+            {course?.title ?? "…"}
+            {course && (
+              <button type="button" className="pencil" title="Rename the course" aria-label="Rename the course" onClick={() => setEditing({ what: "course", text: course.title })}>
+                ✎
+              </button>
+            )}
+          </h2>
+        )}
         {course?.kseCourse && <p className="hint">KSE materials: {course.kseCourse}</p>}
         {error && <p className="error-text">{error}</p>}
 
@@ -48,7 +91,16 @@ export function CoursePage(props: { slug: string; onBack(): void; onStart(topic:
           <ul className="topic-list">
             {course?.topics.map((t) => (
               <li key={t.id}>
-                <span className="topic-title">{t.title}</span>
+                {editing?.what === t.id ? (
+                  nameForm("Topic name")
+                ) : (
+                  <span className="topic-title">
+                    {t.title}
+                    <button type="button" className="pencil" title="Rename this topic" aria-label={`Rename ${t.title}`} onClick={() => setEditing({ what: t.id, text: t.title })}>
+                      ✎
+                    </button>
+                  </span>
+                )}
                 <span className="topic-meta">{count(t.title) ? `${count(t.title)}× practised` : "new"}</span>
                 <button type="button" className="primary" onClick={() => props.onStart(t.title)}>
                   Start lesson

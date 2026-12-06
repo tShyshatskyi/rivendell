@@ -1,10 +1,9 @@
 // Home: a few numbers about the student, then their courses, each with its Ent.
-import { useEffect, useState } from "react";
-import { EntSprite } from "../ent/EntSprite";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api, type Library } from "./api";
-import { lastStudiedText } from "./format";
-
-const AWAY_SLEEP_DAYS = 2;
+import { CourseCard } from "./CourseCard";
+import { moveItem } from "./reorder";
+import { practiceDate } from "./format";
 
 export function Home(props: {
   kseCourses: string[];
@@ -18,9 +17,39 @@ export function Home(props: {
   const [title, setTitle] = useState("");
   const [kse, setKse] = useState("");
 
+  const load = () => api.library().then(setLib, () => setError("Couldn't load your library."));
   useEffect(() => {
-    api.library().then(setLib, () => setError("Couldn't load your library."));
+    void load();
   }, []);
+
+  // ---- moving a course: hold ⠿ and drag (mouse, pen or finger); the order is saved on release
+  const [dragSlug, setDragSlug] = useState<string | null>(null);
+  const libRef = useRef(lib);
+  libRef.current = lib;
+  const startDrag = (slug: string, e: ReactPointerEvent) => {
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    setDragSlug(slug);
+    const move = (ev: PointerEvent) => {
+      const over = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-slug]")?.dataset.slug;
+      const cur = libRef.current;
+      if (!cur || !over || over === slug) return;
+      const from = cur.courses.findIndex((c) => c.slug === slug);
+      const to = cur.courses.findIndex((c) => c.slug === over);
+      if (from >= 0 && to >= 0) setLib({ ...cur, courses: moveItem(cur.courses, from, to) });
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      setDragSlug(null);
+      const cur = libRef.current;
+      if (cur) api.setOrder(cur.courses.map((c) => c.slug)).catch(() => setError("Couldn't save the new order."));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
 
   const create = async () => {
     if (!title.trim()) return;
@@ -106,25 +135,52 @@ export function Home(props: {
         )}
 
         <div className="course-grid">
-          {lib?.courses.map((c) => {
-            const awayDays = c.lastStudied ? (Date.now() - Date.parse(c.lastStudied)) / 86_400_000 : 0;
-            return (
-              <button key={c.slug} type="button" className="course-card" onClick={() => props.onOpenCourse(c.slug)}>
-                <div className="course-ent">
-                  <EntSprite mood={awayDays >= AWAY_SLEEP_DAYS ? "sleep" : "idle"} stage={c.stage} />
-                </div>
-                <div className="course-info">
-                  <div className="course-title">{c.title}</div>
-                  <div className="course-meta">
-                    {c.topics} {c.topics === 1 ? "topic" : "topics"} · {c.sessions} {c.sessions === 1 ? "practice" : "practices"}
-                  </div>
-                  <div className="course-meta">{lastStudiedText(c.lastStudied)}</div>
-                  {lib.active?.course === c.slug && <div className="course-live">● lesson running</div>}
-                </div>
-              </button>
-            );
-          })}
+          {lib?.courses.map((c) => (
+            <CourseCard
+              key={c.slug}
+              course={c}
+              live={lib.active?.course === c.slug}
+              dragging={dragSlug === c.slug}
+              onOpen={() => props.onOpenCourse(c.slug)}
+              onRename={async (t) => {
+                await api.renameCourse(c.slug, t);
+                await load();
+              }}
+              onDelete={async () => {
+                await api.deleteCourse(c.slug);
+                await load();
+              }}
+              onDragStart={(e) => startDrag(c.slug, e)}
+            />
+          ))}
         </div>
+
+        {lib && lib.trash.length > 0 && (
+          <details className="trash">
+            <summary>Recently deleted ({lib.trash.length})</summary>
+            <ul className="practice-list">
+              {lib.trash.map((t) => (
+                <li key={t.id}>
+                  <div>
+                    <div className="topic-title">{t.title}</div>
+                    <div className="topic-meta">deleted {practiceDate(t.deleted)}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void api.restoreCourse(t.id).then(
+                        () => load(),
+                        () => setError("Couldn't restore that course."),
+                      )
+                    }
+                  >
+                    Restore
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
     </div>
   );

@@ -106,3 +106,36 @@ describe("the board of the previous lesson", () => {
     t.ws.close();
   });
 });
+
+describe("managing courses over HTTP", () => {
+  it("renames, reorders and deletes courses; won't delete the running lesson's course", async () => {
+    const { slug } = await (await post("/api/library/courses", { title: "Stats" })).json();
+    expect((await post(`/api/library/courses/${slug}`, { title: "Statistics II" }, "PATCH")).status).toBe(200);
+    expect((await (await api(`/api/library/courses/${slug}`)).json()).title).toBe("Statistics II");
+    const t = await (await post(`/api/library/courses/${slug}/topics`, { title: "t-test" })).json();
+    expect((await post(`/api/library/courses/${slug}/topics/${t.id}`, { title: "Two-sample t-test" }, "PATCH")).status).toBe(200);
+
+    expect((await post("/api/library/order", { slugs: ["macroeconomics-i", slug] }, "PUT")).status).toBe(204);
+    const order = (await (await api("/api/library")).json()).courses.map((c: { slug: string }) => c.slug);
+    expect(order.indexOf("macroeconomics-i")).toBeLessThan(order.indexOf(slug));
+
+    // the last lesson started in these tests belongs to macroeconomics-i
+    expect((await api("/api/library/courses/macroeconomics-i", { method: "DELETE" })).status).toBe(409);
+    expect((await api(`/api/library/courses/${slug}`, { method: "DELETE" })).status).toBe(204);
+    expect((await api(`/api/library/courses/${slug}`)).status).toBe(404);
+  });
+});
+
+describe("restoring a deleted course", () => {
+  it("shows it in the trash and brings it back", async () => {
+    const { slug } = await (await post("/api/library/courses", { title: "Ethics" })).json();
+    await api(`/api/library/courses/${slug}`, { method: "DELETE" });
+    const lib = await (await api("/api/library")).json();
+    const item = lib.trash.find((x: { slug: string }) => x.slug === slug);
+    expect(item.title).toBe("Ethics");
+    const back = await (await post(`/api/library/trash/${item.id}/restore`, {})).json();
+    expect(back.slug).toBe(slug);
+    expect((await api(`/api/library/courses/${slug}`)).status).toBe(200);
+    expect((await post(`/api/library/trash/${item.id}/restore`, {})).status).toBe(404);
+  });
+});

@@ -15,7 +15,7 @@ import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
-import { BOARD_LIMIT, SessionRecorder, addTopic, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, upsertCourse } from "./courses";
+import { BOARD_LIMIT, SessionRecorder, addTopic, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
 import { computeStats } from "./stats";
 import { FALLBACK_MODELS, isModelId, readTutorSettings, writeTutorSettings, type ModelInfo } from "./tutorSettings";
 import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
@@ -391,7 +391,7 @@ export async function startServer(
         }
       });
       const active = lessonMsg ? { course: lessonMsg.course, topic: lessonMsg.topic } : null;
-      return void json(res, 200, { courses, stats: computeStats(sessions, cards, new Date()), active });
+      return void json(res, 200, { courses, stats: computeStats(sessions, cards, new Date()), active, trash: listTrash() });
     }
     if (u.pathname === "/api/library/courses" && req.method === "POST") {
       let body: { title?: unknown; kseCourse?: unknown };
@@ -408,12 +408,62 @@ export async function startServer(
       upsertCourse(slug, title, typeof body.kseCourse === "string" && body.kseCourse ? body.kseCourse : undefined);
       return void json(res, 200, { slug });
     }
+    const restore = /^\/api\/library\/trash\/([^/]+)\/restore$/.exec(u.pathname);
+    if (restore && req.method === "POST") {
+      const slug = restoreCourse(decodeURIComponent(restore[1]));
+      if (!slug) return void json(res, 404, { error: "nothing to restore" });
+      return void json(res, 200, { slug });
+    }
+    if (u.pathname === "/api/library/order" && req.method === "PUT") {
+      let body: { slugs?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      if (!Array.isArray(body.slugs) || !body.slugs.every((x) => typeof x === "string")) return void json(res, 400, { error: "slugs must be a list" });
+      setCourseOrder(body.slugs as string[]);
+      res.writeHead(204).end();
+      return;
+    }
     const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions)(?:\/([^/]+))?)?$/.exec(u.pathname);
     if (courseRoute) {
       const [, slug, kind, id] = courseRoute;
       const course = readCourse(slug);
       if (!course) return void json(res, 404, { error: "no such course" });
       if (!kind && req.method === "GET") return void json(res, 200, { slug, ...course, sessions: listSessions(slug) });
+      if (!kind && req.method === "PATCH") {
+        let body: { title?: unknown };
+        try {
+          body = (await readJson(req)) as typeof body;
+        } catch {
+          return void json(res, 400, { error: "bad json" });
+        }
+        if (typeof body.title !== "string" || !renameCourse(slug, body.title)) return void json(res, 400, { error: "a course needs a name" });
+        if (lessonMsg?.course === slug) {
+          lessonMsg = { ...lessonMsg, courseTitle: body.title.trim().slice(0, 120) };
+          send(lessonMsg);
+        }
+        return void json(res, 200, { title: readCourse(slug)!.title });
+      }
+      if (!kind && req.method === "DELETE") {
+        if (lessonMsg?.course === slug) return void json(res, 409, { error: "a lesson of this course is running; start another lesson first" });
+        trashCourse(slug);
+        res.writeHead(204).end();
+        return;
+      }
+      if (kind === "topics" && id && req.method === "PATCH") {
+        let body: { title?: unknown };
+        try {
+          body = (await readJson(req)) as typeof body;
+        } catch {
+          return void json(res, 400, { error: "bad json" });
+        }
+        const r = typeof body.title === "string" ? renameTopic(slug, decodeURIComponent(id), body.title) : "missing";
+        if (r === "taken") return void json(res, 409, { error: "this course already has a topic with that name" });
+        if (r === "missing") return void json(res, 404, { error: "no such topic" });
+        return void json(res, 200, {});
+      }
       if (kind === "topics" && !id && req.method === "POST") {
         let body: { title?: unknown };
         try {

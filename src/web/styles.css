@@ -262,3 +262,29 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
   font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink);
 }
 .home input:focus, .home select:focus { outline: 2px solid var(--moss); outline-offset: -1px; }
+
+/* course cards: drag handle, ⋯ menu, rename/delete overlay; trash */
+.course-card { position: relative; padding: 0; gap: 0; cursor: default; user-select: none; }
+.course-card.dragging { opacity: 0.75; border-color: var(--moss); box-shadow: 0 6px 20px rgba(31, 61, 43, 0.18); }
+.course-open { display: flex; gap: 14px; align-items: center; flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; padding: 12px 8px 12px 0; cursor: pointer; color: inherit; }
+.drag-handle { align-self: stretch; background: transparent; border: 0; color: var(--muted); cursor: grab; padding: 0 6px 0 10px; font-size: 16px; touch-action: none; }
+.drag-handle:active { cursor: grabbing; }
+.course-more { align-self: flex-start; background: transparent; border: 0; color: var(--muted); font-size: 18px; padding: 6px 10px; margin: 4px; }
+.course-more:hover:not(:disabled) { color: var(--ink); background: var(--parchment); }
+.course-menu { position: absolute; top: 38px; right: 8px; z-index: 3; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); overflow: hidden; }
+.course-menu button { border: 0; border-radius: 0; text-align: left; padding: 9px 16px; background: #fff; }
+.course-menu button:hover:not(:disabled) { background: var(--parchment); }
+.course-menu .danger { color: var(--red); }
+.course-overlay { position: absolute; inset: 0; z-index: 2; background: var(--paper); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; justify-content: center; font-size: 13.5px; }
+.course-overlay .row { display: flex; gap: 8px; }
+.danger-btn { background: var(--red); border-color: var(--red); color: #fff; }
+.danger-btn:hover:not(:disabled) { background: #a5281b; }
+.trash { margin-top: 30px; color: var(--muted); }
+.trash summary { cursor: pointer; font-size: 14px; margin-bottom: 8px; }
+.pencil { background: transparent; border: 0; color: var(--muted); padding: 0 6px; margin-left: 4px; font-size: 14px; opacity: 0.6; }
+.pencil:hover:not(:disabled) { opacity: 1; color: var(--ink); }
+.rename-inline { display: flex; gap: 8px; flex: 1; align-items: center; margin-bottom: 4px; }
+.rename-inline input { flex: 1; }
+.course-card { min-height: 104px; }
+.course-overlay { overflow: auto; }
+.course-overlay { inset: auto; top: 0; left: 0; right: 0; min-height: 100%; overflow: visible; z-index: 4; box-shadow: 0 6px 20px rgba(31, 61, 43, 0.15); border: 1px solid var(--moss); }

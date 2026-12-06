@@ -112,6 +112,80 @@ export function removeTopic(slug: string, id: string): boolean {
   return true;
 }
 
+export function renameCourse(slug: string, title: string): boolean {
+  const c = readCourse(slug);
+  const clean = title.trim().slice(0, 120);
+  if (!c || !clean) return false;
+  writeCourse(slug, { ...c, title: clean });
+  return true;
+}
+
+export function renameTopic(slug: string, id: string, title: string): "ok" | "missing" | "taken" {
+  const c = readCourse(slug);
+  const clean = title.trim().slice(0, 200);
+  if (!c || !clean || !c.topics.some((t) => t.id === id)) return "missing";
+  if (c.topics.some((t) => t.id !== id && t.title.toLowerCase() === clean.toLowerCase())) return "taken";
+  writeCourse(slug, { ...c, topics: c.topics.map((t) => (t.id === id ? { ...t, title: clean } : t)) });
+  return "ok";
+}
+
+/** Deleting a course moves its folder to <library>/trash, so it can still be brought back by hand. */
+export function trashCourse(slug: string, now = new Date()): boolean {
+  if (!readCourse(slug)) return false;
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+  const trash = trashDir();
+  mkdirSync(trash, { recursive: true });
+  let dest = path.join(trash, `${slug}-${stamp}`);
+  for (let i = 2; existsSync(dest); i++) dest = path.join(trash, `${slug}-${stamp}-${i}`);
+  renameSync(path.join(coursesDir(), slug), dest);
+  setCourseOrder(readCourseOrder().filter((s) => s !== slug));
+  return true;
+}
+
+const trashDir = () => path.join(libraryRoot(), "trash");
+const TRASH_RE = /^([a-z0-9][a-z0-9-]{0,79})-(\d{8})-(\d{6})(?:-\d+)?$/;
+
+/** Deleted courses, newest first. */
+export function listTrash(): { id: string; slug: string; title: string; deleted: string }[] {
+  let names: string[] = [];
+  try {
+    names = readdirSync(trashDir());
+  } catch {
+    return [];
+  }
+  return names
+    .map((id) => {
+      const m = TRASH_RE.exec(id);
+      if (!m) return null;
+      const [, slug, d, t] = m;
+      const deleted = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4)}.000Z`;
+      const raw = readJson<{ title?: string }>(path.join(trashDir(), id, "course.json"));
+      return { id, slug, title: typeof raw?.title === "string" ? raw.title : slug.replace(/-/g, " "), deleted };
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x)
+    .sort((a, b) => b.deleted.localeCompare(a.deleted));
+}
+
+/** Moves a deleted course back; returns its slug (a new one if the old slug is taken), or null. */
+export function restoreCourse(id: string): string | null {
+  const m = TRASH_RE.exec(id);
+  if (!m || !existsSync(path.join(trashDir(), id))) return null;
+  let slug = m[1];
+  for (let i = 2; existsSync(path.join(coursesDir(), slug)); i++) slug = `${m[1].slice(0, 70)}-${i}`;
+  mkdirSync(coursesDir(), { recursive: true });
+  renameSync(path.join(trashDir(), id), path.join(coursesDir(), slug));
+  return slug;
+}
+
+const orderFile = () => path.join(libraryRoot(), "course-order.json");
+export function readCourseOrder(): string[] {
+  const raw = readJson<unknown>(orderFile());
+  return Array.isArray(raw) ? raw.filter((s): s is string => typeof s === "string" && isCourseSlug(s)) : [];
+}
+export function setCourseOrder(slugs: string[]): void {
+  writeJson(orderFile(), [...new Set(slugs.filter(isCourseSlug))]);
+}
+
 export function listSessions(slug: string): SessionMeta[] {
   if (!isCourseSlug(slug)) return [];
   const dir = path.join(coursesDir(), slug, "sessions");
@@ -151,7 +225,16 @@ export function listLibrary(): CourseSummary[] {
       stage: ent.stage,
     });
   }
-  return out.sort((a, b) => (b.lastStudied ?? "").localeCompare(a.lastStudied ?? "") || a.title.localeCompare(b.title));
+  // courses the student placed keep their place; the others (new ones) come first, most recent on top
+  const order = readCourseOrder();
+  const rank = (slug: string) => order.indexOf(slug);
+  return out.sort((a, b) => {
+    const ra = rank(a.slug);
+    const rb = rank(b.slug);
+    if (ra >= 0 && rb >= 0) return ra - rb;
+    if (ra >= 0 || rb >= 0) return ra >= 0 ? 1 : -1;
+    return (b.lastStudied ?? "").localeCompare(a.lastStudied ?? "") || a.title.localeCompare(b.title);
+  });
 }
 
 export function sessionDir(slug: string, id: string): string | null {
