@@ -126,7 +126,7 @@ function beside(px: number, py: number, size: number): [number, number, Anchor][
 }
 
 function fmt(n: number): string {
-  return Math.abs(n) >= 1000 || (Math.abs(n) < 0.01 && n !== 0) ? n.toExponential(1) : String(+n.toFixed(2));
+  return Math.abs(n) >= 1e6 || (Math.abs(n) < 0.01 && n !== 0) ? n.toExponential(1) : String(+n.toFixed(2));
 }
 
 export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height: number } {

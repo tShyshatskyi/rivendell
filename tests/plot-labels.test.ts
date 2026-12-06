@@ -115,3 +115,12 @@ describe("graph labels", () => {
     expect(overlaps(a, b)).toBe(false);
   });
 });
+
+describe("tick labels", () => {
+  it("writes thousands as plain numbers, and only huge or tiny ones in exponent form", () => {
+    const svg = plotToSvg({ xRange: [0, 1000], yRange: [0, 5_000_000] }).svg;
+    expect(svg).toContain(">1000<");
+    expect(svg).not.toContain("1.0e+3");
+    expect(svg).toContain("e+6");
+  });
+});

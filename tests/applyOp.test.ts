@@ -169,3 +169,21 @@ describe("keeping two screens' boards in step", () => {
     expect(mergeMirror(now, [e("z", 1)], true).map((x) => x.id)).toEqual(["z"]);
   });
 });
+
+describe("changes the other screen must see", () => {
+  it("a resized or moved element gets a new version, untouched ones keep theirs", async () => {
+    const scene: Scene = {
+      elements: [
+        { id: "f1", type: "frame", x: 0, y: 0, width: 700, height: 160, isDeleted: false, version: 3 },
+        { id: "pen", type: "freedraw", x: 5, y: 500, width: 10, height: 10, isDeleted: false, version: 7 },
+        { id: "pen2", type: "freedraw", x: 5, y: 50, width: 10, height: 10, isDeleted: false, version: 2 },
+      ],
+      files: {},
+    };
+    const next = await applyOps(scene, [{ op: "frame", id: "f1", kind: "explain", title: "A", x: 0, y: 0, w: 900, h: 600 }, { op: "shift", fromY: 400, dy: 300 }], deps);
+    const v = (id: string) => next.elements.find((e) => e.id === id)!.version;
+    expect(v("f1")).toBeGreaterThan(3);
+    expect(v("pen")).toBeGreaterThan(7);
+    expect(v("pen2")).toBe(2);
+  });
+});

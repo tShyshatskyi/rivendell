@@ -100,6 +100,14 @@ export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): P
   // everything new in this batch came from the tutor (frames resized in place keep their marks)
   const old = new Set(scene.elements.slice(0, before).map((e) => e.id));
   elements = elements.map((e) => (old.has(e.id) || loaded.has(e.id) || e.isDeleted ? e : { ...e, ...TUTOR }));
+  // what this batch changed in place (resized frames, moved strokes, cleared boards) gets a new version, so the
+  // server and the other screen take it (they keep the newest version of each element)
+  const was = new Map(scene.elements.map((e) => [e.id, e]));
+  elements = elements.map((e) => {
+    const prev = was.get(e.id);
+    if (!prev || prev === e || loaded.has(e.id)) return e;
+    return { ...e, version: Number(prev.version ?? 0) + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) };
+  });
   return { elements, files };
 }
 

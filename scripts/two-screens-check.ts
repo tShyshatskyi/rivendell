@@ -108,6 +108,8 @@ const slideImg = await pad.evaluate(() => (window as any).__rivendellBoard.getSc
 log("    slide on the tablet: frame", slideFrame, "| images", slideImg);
 await pad.screenshot({ path: `${out}/t6-tablet-slide.png` });
 
+const frames = (p: Page) => p.evaluate(() => (window as any).__rivendellBoard.getSceneElements().filter((e: any) => e.type === "frame").map((e: any) => `${e.name}:${Math.round(e.y)}:${Math.round(e.width)}x${Math.round(e.height)}`).join(" | "));
+log("    frames same on both screens:", (await frames(pad)) === (await frames(pc)));
 // 6. the tablet goes away: the PC gets the board back with every stroke
 await pad.close();
 await pc.waitForFunction(() => !document.querySelector(".desk-note"));
