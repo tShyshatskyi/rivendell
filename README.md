@@ -129,7 +129,8 @@ You need:
 
 Then:
 
-1. Get the code: **Code → Download ZIP** at the top of this page (and unzip it), or `git clone` this repository.
+1. Get the code: **Code → Download ZIP** at the top of this page (and unzip it), or
+   `git clone https://github.com/tShyshatskyi/rivendell.git`.
 2. In the project folder, run:
 
    ```
