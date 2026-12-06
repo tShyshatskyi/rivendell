@@ -1,0 +1,143 @@
+// Settings: chat side, and using Rivendell from the student's other devices (pairing, device list).
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+
+type Device = { id: string; name: string; created: string; lastSeen: string };
+type Remote = { host: string | null; serving: boolean; here?: string };
+type Pairing = { code: string; url: string; expiresAt: number; qr: string };
+
+const isThisPC = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+
+function ago(iso: string): string {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+export function Settings(props: { onClose(): void; chatSide: "left" | "right"; onSwitchSide(): void }) {
+  const [remote, setRemote] = useState<Remote | null>(null);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [pairing, setPairing] = useState<Pairing | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [paired, setPaired] = useState<string | null>(null);
+  const [, setTick] = useState(0);
+
+  const loadDevices = (watchFor?: Set<string>) =>
+    fetch("/api/devices")
+      .then((r) => r.json())
+      .then((list: Device[]) => {
+        setDevices(list);
+        // a device that wasn't there when the code was shown has just used it
+        const added = watchFor && list.find((d) => !watchFor.has(d.id));
+        if (added) {
+          setPairing(null);
+          setPaired(added.name);
+        }
+      })
+      .catch(() => setDevices([]));
+  useEffect(() => {
+    fetch("/api/remote")
+      .then((r) => r.json())
+      .then(setRemote)
+      .catch(() => setRemote({ host: null, serving: false }));
+    void loadDevices();
+  }, []);
+  useEffect(() => {
+    if (!pairing) return;
+    const known = new Set(devices.map((d) => d.id));
+    const t = setInterval(() => {
+      setTick((n) => n + 1);
+      void loadDevices(known); // the new device appears as soon as it is paired
+    }, 2000);
+    return () => clearInterval(t);
+  }, [pairing]);
+
+  const startPairing = async () => {
+    setError(null);
+    setPaired(null);
+    const r = await fetch("/api/pair/start", { method: "POST" });
+    if (r.status === 409) return setError("Tailscale isn't set up on this PC yet. Follow the guide first.");
+    if (!r.ok) return setError("Could not start pairing.");
+    const p = (await r.json()) as Omit<Pairing, "qr">;
+    setPairing({ ...p, qr: await QRCode.toDataURL(p.url, { margin: 1, width: 220 }) });
+  };
+  const remove = async (d: Device) => {
+    await fetch(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+    void loadDevices();
+  };
+  const left = pairing ? Math.max(0, Math.round((pairing.expiresAt - Date.now()) / 1000)) : 0;
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Settings" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
+      <div className="modal-card settings">
+        <div className="modal-head">
+          <h2>Settings</h2>
+          <button className="ghost" onClick={props.onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+
+        <section>
+          <h3>Layout</h3>
+          <div className="row">
+            Chat is on the <b>{props.chatSide}</b>.
+            <button onClick={props.onSwitchSide}>Move it to the {props.chatSide === "left" ? "right" : "left"}</button>
+          </div>
+        </section>
+
+        <section>
+          <h3>Other devices</h3>
+          <div className="row">
+            <span className={`dot ${remote?.serving ? "on" : ""}`} />
+            {remote === null
+              ? "Checking…"
+              : remote.host
+                ? remote.serving
+                  ? <>Reachable at <code>https://{remote.host}</code></>
+                  : <>Address <code>https://{remote.host}</code> — not reachable yet</>
+                : "Tailscale isn't set up on this PC."}
+          </div>
+          <p className="hint">
+            Use Rivendell from your tablet or another laptop, at home or away. <a href="/help/remote-access" target="_blank" rel="noreferrer">Setup guide</a>
+          </p>
+
+          {isThisPC ? (
+            pairing && left > 0 ? (
+              <div className="pairing">
+                <img src={pairing.qr} alt="QR code to pair a device" width={220} height={220} />
+                <div>
+                  <p>Scan this with the tablet's camera, or open the address and type the code:</p>
+                  <p className="code">{pairing.code}</p>
+                  <p className="hint">Works once, for {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} more.</p>
+                </div>
+              </div>
+            ) : (
+              <button className="primary" onClick={() => void startPairing()} disabled={!remote?.host}>
+                {pairing ? "Code expired — make a new one" : "Connect a device"}
+              </button>
+            )
+          ) : (
+            <p className="hint">Pair new devices from Settings on the PC.</p>
+          )}
+          {paired && <p className="ok-text">✓ {paired} is connected. It will stay connected until you remove it.</p>}
+          {error && <p className="error-text">{error}</p>}
+
+          {devices.length > 0 && (
+            <ul className="devices">
+              {devices.map((d) => (
+                <li key={d.id}>
+                  <span>
+                    <b>{d.name}</b> <span className="hint">last seen {ago(d.lastSeen)}</span>
+                  </span>
+                  <button onClick={() => void remove(d)}>Remove</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

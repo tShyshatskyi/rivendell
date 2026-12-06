@@ -8,6 +8,7 @@ import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
 import { readPref, writePref } from "./prefs";
+import { Settings } from "./settings/Settings";
 
 type Side = "left" | "right";
 
@@ -26,6 +27,7 @@ export function App() {
   const conn = useRef<Connection | null>(null);
   const [online, setOnline] = useState(false);
   const [stopped, setStopped] = useState<Stopped | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [status, setStatus] = useState<AgentStatus>("idle");
   const [detail, setDetail] = useState<string | undefined>();
   const [topic, setTopic] = useState("");
@@ -203,6 +205,9 @@ export function App() {
         <button className="side-switch" type="button" onClick={switchSide} title="Move the chat to the other side" aria-label="Move the chat to the other side">
           ⇄
         </button>
+        <button className="side-switch" type="button" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
+          ⚙
+        </button>
         <div className={`status ${online ? status : "offline"}`} title={detail}>
           <span className="dot" />
           {online ? STATUS_TEXT[status] : stopped ? "Open elsewhere" : "Reconnecting…"}
@@ -259,6 +264,7 @@ export function App() {
         />
         <Board ref={board} onTaskFrame={setTaskFrame} />
       </main>
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} chatSide={chatSide} onSwitchSide={switchSide} />}
       {stopped && (
         <div className="stopped" role="dialog" aria-modal="true">
           <div className="stopped-card">
