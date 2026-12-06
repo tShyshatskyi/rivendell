@@ -1,4 +1,5 @@
 // Runs the student's own coding agent (Claude Code via its ACP adapter) as the tutor.
+import { agentErrorText, retryOnRateLimit } from "./errors";
 import { spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
@@ -123,16 +124,28 @@ export class AgentSession extends EventEmitter {
     this.status("busy");
     const turnId = `turn-${++this.turn}`;
     try {
-      const done = this.session.prompt(text);
-      for (;;) {
-        const m = await this.session.nextUpdate();
-        if (m.kind === "stop") break;
-        this.emit("update", m.update);
-        for (const e of toChatEvents(m.update, turnId)) this.chat(e);
-      }
-      await done;
+      const session = this.session;
+      await retryOnRateLimit(
+        async (progressed) => {
+          const done = session.prompt(text);
+          done.catch(() => {}); // its failure also reaches nextUpdate(), which is where it is handled
+          for (;;) {
+            const m = await session.nextUpdate();
+            if (m.kind === "stop") break;
+            progressed();
+            this.emit("update", m.update);
+            for (const e of toChatEvents(m.update, turnId)) this.chat(e);
+          }
+          await done;
+        },
+        {
+          delaysMs: [20_000, 60_000],
+          wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+          onRetry: (ms) => this.chat({ kind: "error", text: `Claude is getting too many requests at once — trying again in ${ms / 1000} s…` }),
+        },
+      );
     } catch (e) {
-      this.chat({ kind: "error", text: `Agent error: ${e instanceof Error ? e.message : String(e)}` });
+      this.chat({ kind: "error", text: agentErrorText(e) });
     } finally {
       this.busy = false;
       if (!this.stopped) this.status("ready");
