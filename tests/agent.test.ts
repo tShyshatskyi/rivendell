@@ -87,6 +87,11 @@ describe("buildActionPrompt", () => {
     expect(planned).toContain("plan_set");
     expect(startPrompt("Elasticity")).toContain("30 minutes");
   });
+  it("start prompt points the tutor at each topic's materials when the course check found them", () => {
+    const p = startPrompt("IS curve", "Macro KSE", undefined, [{ topic: "IS curve", sources: ["03 Week 1/Lecture 3.pdf", "Seminar 3.pdf"] }]);
+    expect(p).toContain("IS curve: 03 Week 1/Lecture 3.pdf; Seminar 3.pdf");
+    expect(startPrompt("IS curve", undefined, undefined, [{ topic: "IS curve", sources: ["x.pdf"] }])).not.toContain("x.pdf");
+  });
 });
 
 describe("library", () => {

@@ -10,7 +10,8 @@ import type { ChatEvent, LessonPlan } from "../shared/protocol";
 import { readEnt } from "./ent";
 import { libraryRoot } from "./library";
 
-export type Topic = { id: string; title: string; created: string };
+/** A topic; `sources` are material paths (as materials_list gives them) and `note` a line about it, both from the course agent. */
+export type Topic = { id: string; title: string; created: string; note?: string; sources?: string[] };
 export type CourseFile = { title: string; kseCourse?: string; topics: Topic[] };
 export type SessionMeta = {
   id: string;

@@ -24,7 +24,13 @@ export function buildActionPrompt(
   }
 }
 
-export function startPrompt(topic: string, course?: string, session?: SessionRequest): string {
+export function startPrompt(
+  topic: string,
+  course?: string,
+  session?: SessionRequest,
+  /** Material paths per topic, found by the course's materials check. */
+  topicSources: { topic: string; sources: string[] }[] = [],
+): string {
   const plan = session
     ? `This is a planned ${session.minutes} minutes session on these topics, in this order:\n` +
       session.topics.map((t, i) => `${i + 1}. ${t}`).join("\n") +
@@ -35,7 +41,10 @@ export function startPrompt(topic: string, course?: string, session?: SessionReq
   return (
     `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked: call materials_list, ` +
     `find the lecture slides and seminar answer keys for this topic, and teach in the course's notation and order. ` +
-    `Show the lecturer's key slides with board_slide where they help.`
+    `Show the lecturer's key slides with board_slide where they help.` +
+    (topicSources.length
+      ? `\n\nWhere each topic is in the materials (start there):\n` + topicSources.map((t) => `- ${t.topic}: ${t.sources.join("; ")}`).join("\n")
+      : "")
   );
 }
 

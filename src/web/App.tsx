@@ -394,6 +394,7 @@ export function App() {
             {view.k === "course" && (
               <CoursePage
                 slug={view.slug}
+                kseCourses={courses.map((c) => c.name)}
                 onBack={() => go({ k: "home" })}
                 onStart={(t) => startInCourse(view.slug, t)}
                 onStartSession={(s) => startInCourse(view.slug, s.topics.join(", "), s)}

@@ -1,5 +1,6 @@
 // Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,8 @@ import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
 import { registerPlanTools } from "./mcp/planTools";
 import { PlanStore, sessionRequestOk } from "./plan";
+import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
+import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
 import { ensureCourse, libraryRoot, slugify } from "./library";
@@ -97,7 +100,7 @@ const json = (res: http.ServerResponse, status: number, body: unknown, headers: 
 /** Paths a remote device may load before it is paired: the app itself and the pairing call. */
 function isPublicPath(p: string): boolean {
   if (p === "/api/ping" || p === "/api/pair/claim") return true;
-  return !(p.startsWith("/api/") || p.startsWith("/materials/") || p === "/ws" || p === "/mcp" || p.startsWith("/mcp-prep/"));
+  return !(p.startsWith("/api/") || p.startsWith("/materials/") || p === "/ws" || p === "/mcp" || p.startsWith("/mcp-prep/") || p.startsWith("/mcp-course/"));
 }
 
 export type ServerOptions = {
@@ -106,6 +109,8 @@ export type ServerOptions = {
   startAgent?: boolean;
   /** Replaces the helper agent that prepares the next step (tests). */
   prepAgent?: (mcpUrl: string) => PrepAgent;
+  /** Replaces the agent that checks a course's new materials (tests). */
+  curatorAgent?: (mcpUrl: string) => CuratorAgent;
   /** The PC's Tailscale name. Omitted: detected in the background; null: no remote access (tests). */
   remoteHost?: string | null;
 };
@@ -225,6 +230,44 @@ export async function startServer(
   });
   let lastSession: SessionRequest | undefined;
 
+  /** "Check for new materials": a short-lived agent per check, with its own MCP endpoint. */
+  const curator = new CuratorJobs((token, slug, materialsDir) => {
+    const mcpUrl = `${url}/mcp-course/${token}`;
+    if (opts.curatorAgent) return opts.curatorAgent(mcpUrl);
+    const a = new AgentSession(claudeAgentConfig(), {
+      cwd: path.join(coursesDir(), slug),
+      mcpUrl,
+      systemPrompt: loadCuratorPrompt(),
+      additionalDirectories: [materialsDir],
+      model: readTutorSettings(libraryRoot()).model,
+    });
+    a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[course agent] ${l}`));
+    let lastError: string | undefined;
+    a.on("chat", (e: ChatEvent) => {
+      if (e.kind === "error") lastError = e.text;
+    });
+    return {
+      async run(prompt: string) {
+        await a.start();
+        await new Promise<void>((resolve) => {
+          let busy = false;
+          a.on("status", (st: AgentStatus) => {
+            if (st === "busy") busy = true;
+            else if ((busy && st === "ready") || st === "error") resolve();
+          });
+          void a.send(prompt);
+        });
+        if (lastError) throw new Error(lastError);
+      },
+      stop: () => a.stop(),
+    };
+  });
+  /** The KSE folder linked to a library course, if it can be found. */
+  const materialsDirOf = (kseCourse?: string) => {
+    const root = materialsRoot();
+    return kseCourse && root ? (listCourses(root).find((c) => c.name === kseCourse)?.dir ?? null) : null;
+  };
+
   async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest) {
     lastSession = session;
     planStore.plan = null; // the old lesson keeps its saved plan
@@ -285,7 +328,11 @@ export async function startServer(
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
-      await a.send(startPrompt(newTopic, course?.name, session));
+      const wanted = (session?.topics ?? [newTopic]).map((t) => t.toLowerCase());
+      const topicSources = (libCourse?.topics ?? [])
+        .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
+        .map((t) => ({ topic: t.title, sources: t.sources! }));
+      await a.send(startPrompt(newTopic, course?.name, session, topicSources));
     } catch {
       /* status + chat error already emitted */
     }
@@ -359,7 +406,7 @@ export async function startServer(
     const access = accessOf(req);
     const u = new URL(req.url ?? "/", "http://localhost");
     // the agent's endpoints belong to this PC only, whoever asks
-    const agentPath = u.pathname === "/mcp" || u.pathname.startsWith("/mcp-prep/");
+    const agentPath = u.pathname === "/mcp" || u.pathname.startsWith("/mcp-prep/") || u.pathname.startsWith("/mcp-course/");
     if (access === "forbidden" || (agentPath && access !== "local")) {
       res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden");
       return;
@@ -443,18 +490,23 @@ export async function startServer(
       res.writeHead(204).end();
       return;
     }
-    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions)(?:\/([^/]+))?)?$/.exec(u.pathname);
+    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions|materials)(?:\/([^/]+))?)?$/.exec(u.pathname);
     if (courseRoute) {
       const [, slug, kind, id] = courseRoute;
       const course = readCourse(slug);
       if (!course) return void json(res, 404, { error: "no such course" });
       if (!kind && req.method === "GET") return void json(res, 200, { slug, ...course, sessions: listSessions(slug) });
       if (!kind && req.method === "PATCH") {
-        let body: { title?: unknown };
+        let body: { title?: unknown; kseCourse?: unknown };
         try {
           body = (await readJson(req)) as typeof body;
         } catch {
           return void json(res, 400, { error: "bad json" });
+        }
+        if (typeof body.kseCourse === "string" && body.kseCourse) {
+          if (!materialsDirOf(body.kseCourse)) return void json(res, 400, { error: "no such KSE course" });
+          upsertCourse(slug, course.title, body.kseCourse);
+          if (body.title === undefined) return void json(res, 200, { title: course.title });
         }
         if (typeof body.title !== "string" || !renameCourse(slug, body.title)) return void json(res, 400, { error: "a course needs a name" });
         if (lessonMsg?.course === slug) {
@@ -495,6 +547,24 @@ export async function startServer(
         if (!removeTopic(slug, decodeURIComponent(id))) return void json(res, 404, { error: "no such topic" });
         res.writeHead(204).end();
         return;
+      }
+      if (kind === "materials" && !id && (req.method === "GET" || req.method === "POST")) {
+        const dir = materialsDirOf(course.kseCourse);
+        if (req.method === "POST") {
+          if (!dir) return void json(res, 409, { error: course.kseCourse ? "the course's KSE folder wasn't found" : "no KSE materials are linked to this course" });
+          if (curator.busyWith()) return void json(res, 409, { error: "another course is being checked; try again in a minute" });
+          void curator.start(slug, dir, randomBytes(16).toString("hex"));
+          return void json(res, 202, { check: curator.status(slug) });
+        }
+        const seen = readSeen(slug);
+        const diff = dir && curator.busyWith() !== slug ? diffMaterials(seen?.files ?? null, snapshotMaterials(dir)) : null;
+        return void json(res, 200, {
+          linked: !!course.kseCourse,
+          found: !!dir,
+          lastChecked: seen?.checked ?? null,
+          pending: diff ? { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length, firstCheck: !seen } : null,
+          check: curator.status(slug),
+        });
       }
       if (kind === "sessions" && id && req.method === "GET") {
         const sess = isSessionId(id) ? readSession(slug, id) : null;
@@ -557,6 +627,14 @@ export async function startServer(
       return;
     }
     if (u.pathname === "/mcp") return void handleMcp(req, res, hub, (srv) => registerPlanTools(srv, planStore));
+    if (u.pathname.startsWith("/mcp-course/")) {
+      const tools = curator.toolsFor(u.pathname.slice("/mcp-course/".length));
+      if (!tools) {
+        res.writeHead(404, { "content-type": "text/plain" }).end("No check is running");
+        return;
+      }
+      return void handleMcp(req, res, null, tools);
+    }
     if (u.pathname.startsWith("/mcp-prep/")) {
       const prepHub = prefetcher.hubFor(u.pathname.slice("/mcp-prep/".length));
       if (!prepHub) {

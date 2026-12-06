@@ -15,7 +15,8 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 export async function handleMcp(
   req: IncomingMessage,
   res: ServerResponse,
-  hub: BoardHub,
+  /** null: no board tools (the course agent only reads materials and edits topics). */
+  hub: BoardHub | null,
   extraTools?: (server: McpServer) => void,
 ): Promise<void> {
   if (req.method !== "POST") {
@@ -34,7 +35,7 @@ export async function handleMcp(
     return;
   }
   const server = new McpServer({ name: "rivendell", version: "0.1.0" });
-  registerBoardTools(server, hub);
+  if (hub) registerBoardTools(server, hub);
   extraTools?.(server);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {

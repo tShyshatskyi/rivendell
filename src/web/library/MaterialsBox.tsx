@@ -1,0 +1,119 @@
+// The course's materials: what changed since the last check, the "Check for new materials" button
+// (an agent reads the new files and updates the topics), and what it found.
+import { useCallback, useEffect, useState } from "react";
+import { api, type MaterialsStatus } from "./api";
+import { practiceDate } from "./format";
+
+export function MaterialsBox(props: {
+  slug: string;
+  kseCourse?: string;
+  kseCourses: string[];
+  onTopicsChanged(): void;
+  /** Topics the last finished check added, to mark them as new. */
+  onNewTopics(titles: string[]): void;
+}) {
+  const [st, setSt] = useState<MaterialsStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState("");
+
+  const load = useCallback(() => api.materials(props.slug).then(setSt, () => setError("Couldn't read the materials.")), [props.slug]);
+  useEffect(() => {
+    void load();
+  }, [load, props.kseCourse]);
+
+  useEffect(() => {
+    props.onNewTopics(st?.check?.state === "done" ? (st.check.added ?? []) : []);
+  }, [st?.check?.state, st?.check?.finished]);
+
+  // while a check runs, look again every 3 s; when it ends, the topics may have changed
+  const running = st?.check?.state === "running";
+  useEffect(() => {
+    if (!running) return;
+    const t = window.setInterval(() => {
+      void api.materials(props.slug).then((next) => {
+        setSt(next);
+        if (next.check?.state !== "running") props.onTopicsChanged();
+      });
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [running, props.slug]);
+
+  const check = async () => {
+    setError(null);
+    try {
+      const r = await api.checkMaterials(props.slug);
+      setSt((s) => (s ? { ...s, check: r.check } : s));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  if (!props.kseCourse) {
+    if (!props.kseCourses.length) return null;
+    return (
+      <section className="materials-box">
+        <h3>Materials</h3>
+        <p className="hint">Link this course's KSE folder, so the tutor teaches from your slides and seminars and can keep the topics up to date.</p>
+        <div className="row">
+          <select value={link} onChange={(e) => setLink(e.target.value)} aria-label="KSE course">
+            <option value="">Choose a KSE course…</option>
+            {props.kseCourses.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!link}
+            onClick={() =>
+              void api.linkMaterials(props.slug, link).then(
+                () => props.onTopicsChanged(),
+                (e: Error) => setError(e.message),
+              )
+            }
+          >
+            Link
+          </button>
+        </div>
+        {error && <p className="error-text">{error}</p>}
+      </section>
+    );
+  }
+
+  const p = st?.pending;
+  const changes = p ? p.added + p.changed + p.removed : 0;
+  const what = p
+    ? [p.added && `${p.added} new`, p.changed && `${p.changed} changed`, p.removed && `${p.removed} removed`].filter(Boolean).join(", ")
+    : "";
+
+  return (
+    <section className="materials-box">
+      <div className="section-head">
+        <h3>Materials</h3>
+        <button type="button" className={changes > 0 ? "primary" : ""} disabled={!st || running || !st.found} onClick={() => void check()}>
+          {running ? "Checking…" : p?.firstCheck ? "Build topics from the materials" : "Check for new materials"}
+        </button>
+      </div>
+      <p className="hint">
+        KSE folder: {props.kseCourse}
+        {st && !st.found && " — not found on this computer"}
+        {st?.lastChecked && ` · last checked ${practiceDate(st.lastChecked).toLowerCase()}`}
+        {p && !running && (p.firstCheck ? ` · ${p.added} files, not read yet` : changes ? ` · ${what} since then` : " · up to date")}
+      </p>
+      {running && (
+        <p className="materials-running">
+          <span className="spinner" aria-hidden /> The course agent is reading the {p?.firstCheck ? "syllabus and lectures" : "new files"} and updating the topics. This
+          usually takes 1–3 minutes; you can keep studying meanwhile.
+        </p>
+      )}
+      {!running && st?.check?.state === "done" && st.check.summary && (
+        <div className="materials-summary">
+          <b>{st.check.finished ? `Checked ${practiceDate(st.check.finished).toLowerCase()}:` : "Last check:"}</b> {st.check.summary}
+        </div>
+      )}
+      {!running && st?.check?.state === "error" && <p className="error-text">The last check didn't finish: {st.check.error}</p>}
+      {error && <p className="error-text">{error}</p>}
+    </section>
+  );
+}

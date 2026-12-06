@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { SessionRequest } from "../../shared/protocol";
 import { api, type CourseDetail } from "./api";
 import { durationText, practiceDate } from "./format";
+import { MaterialsBox } from "./MaterialsBox";
 
 const SESSION_LENGTHS = [20, 30, 45, 60, 90];
 
 export function CoursePage(props: {
   slug: string;
+  kseCourses: string[];
   onBack(): void;
   onStart(topic: string): void;
   onStartSession(s: SessionRequest): void;
@@ -16,6 +18,7 @@ export function CoursePage(props: {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newTopic, setNewTopic] = useState("");
+  const [freshTitles, setFreshTitles] = useState<string[]>([]);
   /** Planning a session: the ticked topic ids and the length; null when not planning. */
   const [planning, setPlanning] = useState<{ picked: Set<string>; minutes: number } | null>(null);
   const togglePick = (id: string) =>
@@ -106,7 +109,15 @@ export function CoursePage(props: {
             )}
           </h2>
         )}
-        {course?.kseCourse && <p className="hint">KSE materials: {course.kseCourse}</p>}
+        {course && (
+          <MaterialsBox
+            slug={props.slug}
+            kseCourse={course.kseCourse}
+            kseCourses={props.kseCourses}
+            onTopicsChanged={() => void load()}
+            onNewTopics={setFreshTitles}
+          />
+        )}
         {error && <p className="error-text">{error}</p>}
 
         <section className="course-section">
@@ -147,12 +158,24 @@ export function CoursePage(props: {
                 ) : (
                   <span className="topic-title">
                     {t.title}
+                    {freshTitles.includes(t.title) && <span className="badge-new">new</span>}
                     <button type="button" className="pencil" title="Rename this topic" aria-label={`Rename ${t.title}`} onClick={() => setEditing({ what: t.id, text: t.title })}>
                       ✎
                     </button>
+                    {(t.note || t.sources?.length) && (
+                      <span className="topic-note">
+                        {t.note}
+                        {t.sources?.length ? (
+                          <span className="topic-sources" title={`The tutor starts from:\n${t.sources.join("\n")}`}>
+                            {t.note ? " · " : ""}
+                            {t.sources.length} {t.sources.length === 1 ? "file" : "files"}
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
                   </span>
                 )}
-                <span className="topic-meta">{count(t.title) ? `${count(t.title)}× practised` : "new"}</span>
+                <span className="topic-meta">{count(t.title) ? `${count(t.title)}× practised` : ""}</span>
                 {!planning && (
                   <>
                     <button type="button" className="primary" onClick={() => props.onStart(t.title)}>

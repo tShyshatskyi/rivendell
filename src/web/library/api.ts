@@ -5,7 +5,7 @@ export type CourseSummary = { slug: string; title: string; kseCourse?: string; t
 export type HomeStats = { streak: number; lessonsThisWeek: number; minutesThisWeek: number; correctShare: number | null; cards: number; cardsToRepeat: number };
 export type TrashItem = { id: string; slug: string; title: string; deleted: string };
 export type Library = { courses: CourseSummary[]; stats: HomeStats; active: { course: string; topic: string } | null; trash: TrashItem[] };
-export type Topic = { id: string; title: string; created: string };
+export type Topic = { id: string; title: string; created: string; note?: string; sources?: string[] };
 export type SessionMeta = { id: string; course: string; topic: string; started: string; updated: string; messages: number; checks: number; correct: number; hasBoard: boolean };
 export type CourseDetail = { slug: string; title: string; kseCourse?: string; topics: Topic[]; sessions: SessionMeta[] };
 export type Practice = { meta: SessionMeta; chat: ChatEvent[]; board: { elements?: unknown[]; files?: Record<string, unknown> } | null; plan: LessonPlan | null };
@@ -22,7 +22,19 @@ async function send<T>(url: string, method: string, body?: unknown): Promise<T> 
   return r.status === 204 ? (undefined as T) : ((await r.json()) as T);
 }
 
+export type MaterialsCheck = { state: "running" | "done" | "error"; started: string; finished?: string; summary?: string; added?: string[]; error?: string };
+export type MaterialsStatus = {
+  linked: boolean;
+  found: boolean;
+  lastChecked: string | null;
+  pending: { added: number; changed: number; removed: number; firstCheck: boolean } | null;
+  check: MaterialsCheck | null;
+};
+
 export const api = {
+  materials: (slug: string) => get<MaterialsStatus>(`/api/library/courses/${slug}/materials`),
+  checkMaterials: (slug: string) => send<{ check: MaterialsCheck }>(`/api/library/courses/${slug}/materials`, "POST", {}),
+  linkMaterials: (slug: string, kseCourse: string) => send<unknown>(`/api/library/courses/${slug}`, "PATCH", { kseCourse }),
   library: () => get<Library>("/api/library"),
   course: (slug: string) => get<CourseDetail>(`/api/library/courses/${slug}`),
   practice: (slug: string, id: string) => get<Practice>(`/api/library/courses/${slug}/sessions/${id}`),
