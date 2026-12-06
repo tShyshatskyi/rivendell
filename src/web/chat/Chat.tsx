@@ -49,6 +49,10 @@ const TOOL_LABEL: Record<string, string> = {
   board_slide: "showing a slide",
   materials_list: "looking through course materials",
   materials_read: "reading the slides",
+  plan_set: "planning the session",
+  plan_done: "ticking off the plan",
+  plan_get: "checking the plan",
+  cards_add: "making flashcards",
   Read: "reading course materials",
 };
 
@@ -58,7 +62,7 @@ function toolLabel(title: string): string {
 }
 
 /** Minimal formatting: **bold**, `code`, line breaks. */
-function Rich({ text }: { text: string }) {
+export function Rich({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return (
     <>

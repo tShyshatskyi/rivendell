@@ -1,12 +1,17 @@
 // Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
 import http from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg } from "../shared/protocol";
+import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg, SessionRequest } from "../shared/protocol";
 import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
+import { registerPlanTools } from "./mcp/planTools";
+import { PlanStore, sessionRequestOk } from "./plan";
+import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
+import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
 import { ensureCourse, libraryRoot, slugify } from "./library";
@@ -15,6 +20,8 @@ import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
+import { BOARD_LIMIT, SessionRecorder, addTopic, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
+import { computeStats } from "./stats";
 import { FALLBACK_MODELS, isModelId, readTutorSettings, writeTutorSettings, type ModelInfo } from "./tutorSettings";
 import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
@@ -47,6 +54,23 @@ function tokenOf(req: http.IncomingMessage): string {
   return "";
 }
 
+/** Reads a request body as text, refusing anything over the limit. */
+function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error("too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
 /** Reads a small JSON body (pairing, device names). */
 function readJson(req: http.IncomingMessage, limit = 4096): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -76,7 +100,7 @@ const json = (res: http.ServerResponse, status: number, body: unknown, headers: 
 /** Paths a remote device may load before it is paired: the app itself and the pairing call. */
 function isPublicPath(p: string): boolean {
   if (p === "/api/ping" || p === "/api/pair/claim") return true;
-  return !(p.startsWith("/api/") || p.startsWith("/materials/") || p === "/ws" || p === "/mcp" || p.startsWith("/mcp-prep/"));
+  return !(p.startsWith("/api/") || p.startsWith("/materials/") || p === "/ws" || p === "/mcp" || p.startsWith("/mcp-prep/") || p.startsWith("/mcp-course/"));
 }
 
 export type ServerOptions = {
@@ -85,6 +109,8 @@ export type ServerOptions = {
   startAgent?: boolean;
   /** Replaces the helper agent that prepares the next step (tests). */
   prepAgent?: (mcpUrl: string) => PrepAgent;
+  /** Replaces the agent that checks a course's new materials (tests). */
+  curatorAgent?: (mcpUrl: string) => CuratorAgent;
   /** The PC's Tailscale name. Omitted: detected in the background; null: no remote access (tests). */
   remoteHost?: string | null;
 };
@@ -112,6 +138,12 @@ export async function startServer(
   /** Adds context notes ([SHOWN] steps) and the student's pre-feedback guess to the next message for the tutor. */
   const withGuess = (text: string) => {
     const parts = [...pendingNotes];
+    const plan = planStore.plan;
+    if (plan) {
+      const used = Math.max(0, Math.round((Date.now() - Date.parse(plan.started)) / 60_000));
+      const at = plan.items.findIndex((i) => !i.done);
+      parts.push(`[TIME] ${used} of ${plan.minutes} min used; ${at < 0 ? "all plan items are done" : `on plan item ${at + 1}`}.`);
+    }
     if (pendingGuess) parts.push(`(My guess before your feedback: ${pendingGuess})`);
     pendingNotes = [];
     pendingGuess = null;
@@ -177,6 +209,7 @@ export async function startServer(
   };
   const pushChat = (e: ChatEvent) => {
     chatLog.push(e);
+    recorder?.add(e);
     send({ t: "chat", event: e });
   };
   hub.onTask = (frameId, answerLabel) => send({ t: "task", frameId, answerLabel });
@@ -185,7 +218,60 @@ export async function startServer(
     send({ t: "status", ...status, topic });
   };
 
-  async function startLesson(newTopic: string, courseName?: string) {
+  /** The lesson being recorded, and the message that tells the browser about it. */
+  let recorder: SessionRecorder | null = null;
+  /** The last few lessons, so a board saved just as a new lesson starts still reaches its own lesson. */
+  const recentRecorders: SessionRecorder[] = [];
+  let lessonMsg: Extract<ServerMsg, { t: "lesson" }> | null = null;
+  /** The plan the tutor keeps for this lesson; saved with the lesson and shown above the chat. */
+  const planStore = new PlanStore(undefined, (plan) => {
+    if (plan) recorder?.savePlan(plan);
+    send({ t: "plan", plan });
+  });
+  let lastSession: SessionRequest | undefined;
+
+  /** "Check for new materials": a short-lived agent per check, with its own MCP endpoint. */
+  const curator = new CuratorJobs((token, slug, materialsDir) => {
+    const mcpUrl = `${url}/mcp-course/${token}`;
+    if (opts.curatorAgent) return opts.curatorAgent(mcpUrl);
+    const a = new AgentSession(claudeAgentConfig(), {
+      cwd: path.join(coursesDir(), slug),
+      mcpUrl,
+      systemPrompt: loadCuratorPrompt(),
+      additionalDirectories: [materialsDir],
+      model: readTutorSettings(libraryRoot()).model,
+    });
+    a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[course agent] ${l}`));
+    let lastError: string | undefined;
+    a.on("chat", (e: ChatEvent) => {
+      if (e.kind === "error") lastError = e.text;
+    });
+    return {
+      async run(prompt: string) {
+        await a.start();
+        await new Promise<void>((resolve) => {
+          let busy = false;
+          a.on("status", (st: AgentStatus) => {
+            if (st === "busy") busy = true;
+            else if ((busy && st === "ready") || st === "error") resolve();
+          });
+          void a.send(prompt);
+        });
+        if (lastError) throw new Error(lastError);
+      },
+      stop: () => a.stop(),
+    };
+  });
+  /** The KSE folder linked to a library course, if it can be found. */
+  const materialsDirOf = (kseCourse?: string) => {
+    const root = materialsRoot();
+    return kseCourse && root ? (listCourses(root).find((c) => c.name === kseCourse)?.dir ?? null) : null;
+  };
+
+  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest) {
+    lastSession = session;
+    planStore.plan = null; // the old lesson keeps its saved plan
+    send({ t: "plan", plan: null });
     agent?.stop();
     prefetcher.stop();
     prefetchedFor = null;
@@ -193,16 +279,31 @@ export async function startServer(
     topic = newTopic;
     chatLog = [];
     hub.reset();
+    // which course: a library course opened on Home, else the KSE course chosen at the top, else "Quick lessons"
+    const libCourse = courseSlug && isCourseSlug(courseSlug) ? readCourse(courseSlug) : null;
+    const kseName = courseName ?? libCourse?.kseCourse;
     const root = materialsRoot();
-    const course = courseName && root ? listCourses(root).find((c) => c.name === courseName) : undefined;
+    const course = kseName && root ? listCourses(root).find((c) => c.name === kseName) : undefined;
     hub.course = course ?? null;
     pendingGuess = null;
-    const workspace = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
+    const slug = libCourse ? courseSlug! : courseName ? slugify(courseName) : "quick-lessons";
+    const title = libCourse?.title ?? courseName ?? "Quick lessons";
+    const workspace = ensureCourse(slug, title);
+    upsertCourse(slug, title, course?.name);
+    addTopic(slug, newTopic);
+    recorder?.flush();
+    const rec = new SessionRecorder(slug, newTopic, undefined, (e) => process.stderr.write(`[library] could not save the lesson: ${e}
+`));
+    recorder = rec;
+    recentRecorders.unshift(rec);
+    recentRecorders.length = Math.min(recentRecorders.length, 3);
+    lessonMsg = { t: "lesson", course: slug, courseTitle: title, topic: newTopic, sessionId: rec.meta.id };
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
     const ent = touchEnt(workspace, new Date());
     entMsg = { t: "ent", stage: ent.state.stage, awayDays: ent.awayDays };
     send(entMsg);
+    send(lessonMsg);
     lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
     if (opts.startAgent === false) return;
     const cwd = workspace;
@@ -227,7 +328,11 @@ export async function startServer(
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
-      await a.send(startPrompt(newTopic, course?.name));
+      const wanted = (session?.topics ?? [newTopic]).map((t) => t.toLowerCase());
+      const topicSources = (libCourse?.topics ?? [])
+        .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
+        .map((t) => ({ topic: t.title, sources: t.sources! }));
+      await a.send(startPrompt(newTopic, course?.name, session, topicSources));
     } catch {
       /* status + chat error already emitted */
     }
@@ -240,10 +345,10 @@ export async function startServer(
         hub.receive(m);
         return;
       case "start":
-        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course);
+        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined);
         return;
       case "restart":
-        if (topic) void startLesson(topic, hub.course?.name);
+        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession);
         return;
       case "card_next": {
         const c = hub.deck.next();
@@ -286,6 +391,7 @@ export async function startServer(
             });
           }
         }
+        if (m.action === "check") recorder?.check();
         const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
@@ -300,7 +406,7 @@ export async function startServer(
     const access = accessOf(req);
     const u = new URL(req.url ?? "/", "http://localhost");
     // the agent's endpoints belong to this PC only, whoever asks
-    const agentPath = u.pathname === "/mcp" || u.pathname.startsWith("/mcp-prep/");
+    const agentPath = u.pathname === "/mcp" || u.pathname.startsWith("/mcp-prep/") || u.pathname.startsWith("/mcp-course/");
     if (access === "forbidden" || (agentPath && access !== "local")) {
       res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden");
       return;
@@ -335,6 +441,152 @@ export async function startServer(
       if (browserDevice?.id === id) browser?.close(4003, "device removed");
       res.writeHead(204).end();
       return;
+    }
+    // ---- library: Home, courses, topics, saved practice
+    if (u.pathname === "/api/library" && req.method === "GET") {
+      const courses = listLibrary();
+      const sessions = courses.flatMap((c) => listSessions(c.slug));
+      const cards = courses.flatMap((c) => {
+        try {
+          const raw = JSON.parse(readFileSync(path.join(coursesDir(), c.slug, "cards.json"), "utf8")) as { cards?: { grades?: string[] }[] };
+          return (raw.cards ?? []).map((x) => ({ grades: Array.isArray(x.grades) ? x.grades : [] }));
+        } catch {
+          return [];
+        }
+      });
+      const active = lessonMsg ? { course: lessonMsg.course, topic: lessonMsg.topic } : null;
+      return void json(res, 200, { courses, stats: computeStats(sessions, cards, new Date()), active, trash: listTrash() });
+    }
+    if (u.pathname === "/api/library/courses" && req.method === "POST") {
+      let body: { title?: unknown; kseCourse?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
+      if (!title) return void json(res, 400, { error: "a course needs a name" });
+      let slug = slugify(title);
+      for (let i = 2; readCourse(slug) && readCourse(slug)!.title !== title; i++) slug = `${slugify(title).slice(0, 56)}-${i}`;
+      ensureCourse(slug, title);
+      upsertCourse(slug, title, typeof body.kseCourse === "string" && body.kseCourse ? body.kseCourse : undefined);
+      return void json(res, 200, { slug });
+    }
+    const restore = /^\/api\/library\/trash\/([^/]+)\/restore$/.exec(u.pathname);
+    if (restore && req.method === "POST") {
+      const slug = restoreCourse(decodeURIComponent(restore[1]));
+      if (!slug) return void json(res, 404, { error: "nothing to restore" });
+      return void json(res, 200, { slug });
+    }
+    if (u.pathname === "/api/library/order" && req.method === "PUT") {
+      let body: { slugs?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      if (!Array.isArray(body.slugs) || !body.slugs.every((x) => typeof x === "string")) return void json(res, 400, { error: "slugs must be a list" });
+      setCourseOrder(body.slugs as string[]);
+      res.writeHead(204).end();
+      return;
+    }
+    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions|materials)(?:\/([^/]+))?)?$/.exec(u.pathname);
+    if (courseRoute) {
+      const [, slug, kind, id] = courseRoute;
+      const course = readCourse(slug);
+      if (!course) return void json(res, 404, { error: "no such course" });
+      if (!kind && req.method === "GET") return void json(res, 200, { slug, ...course, sessions: listSessions(slug) });
+      if (!kind && req.method === "PATCH") {
+        let body: { title?: unknown; kseCourse?: unknown };
+        try {
+          body = (await readJson(req)) as typeof body;
+        } catch {
+          return void json(res, 400, { error: "bad json" });
+        }
+        if (typeof body.kseCourse === "string" && body.kseCourse) {
+          if (!materialsDirOf(body.kseCourse)) return void json(res, 400, { error: "no such KSE course" });
+          upsertCourse(slug, course.title, body.kseCourse);
+          if (body.title === undefined) return void json(res, 200, { title: course.title });
+        }
+        if (typeof body.title !== "string" || !renameCourse(slug, body.title)) return void json(res, 400, { error: "a course needs a name" });
+        if (lessonMsg?.course === slug) {
+          lessonMsg = { ...lessonMsg, courseTitle: body.title.trim().slice(0, 120) };
+          send(lessonMsg);
+        }
+        return void json(res, 200, { title: readCourse(slug)!.title });
+      }
+      if (!kind && req.method === "DELETE") {
+        if (lessonMsg?.course === slug) return void json(res, 409, { error: "a lesson of this course is running; start another lesson first" });
+        trashCourse(slug);
+        res.writeHead(204).end();
+        return;
+      }
+      if (kind === "topics" && id && req.method === "PATCH") {
+        let body: { title?: unknown };
+        try {
+          body = (await readJson(req)) as typeof body;
+        } catch {
+          return void json(res, 400, { error: "bad json" });
+        }
+        const r = typeof body.title === "string" ? renameTopic(slug, decodeURIComponent(id), body.title) : "missing";
+        if (r === "taken") return void json(res, 409, { error: "this course already has a topic with that name" });
+        if (r === "missing") return void json(res, 404, { error: "no such topic" });
+        return void json(res, 200, {});
+      }
+      if (kind === "topics" && !id && req.method === "POST") {
+        let body: { title?: unknown };
+        try {
+          body = (await readJson(req)) as typeof body;
+        } catch {
+          return void json(res, 400, { error: "bad json" });
+        }
+        if (typeof body.title !== "string" || !body.title.trim()) return void json(res, 400, { error: "a topic needs a name" });
+        return void json(res, 200, addTopic(slug, body.title));
+      }
+      if (kind === "topics" && id && req.method === "DELETE") {
+        if (!removeTopic(slug, decodeURIComponent(id))) return void json(res, 404, { error: "no such topic" });
+        res.writeHead(204).end();
+        return;
+      }
+      if (kind === "materials" && !id && (req.method === "GET" || req.method === "POST")) {
+        const dir = materialsDirOf(course.kseCourse);
+        if (req.method === "POST") {
+          if (!dir) return void json(res, 409, { error: course.kseCourse ? "the course's KSE folder wasn't found" : "no KSE materials are linked to this course" });
+          if (curator.busyWith()) return void json(res, 409, { error: "another course is being checked; try again in a minute" });
+          void curator.start(slug, dir, randomBytes(16).toString("hex"));
+          return void json(res, 202, { check: curator.status(slug) });
+        }
+        const seen = readSeen(slug);
+        const diff = dir && curator.busyWith() !== slug ? diffMaterials(seen?.files ?? null, snapshotMaterials(dir)) : null;
+        return void json(res, 200, {
+          linked: !!course.kseCourse,
+          found: !!dir,
+          lastChecked: seen?.checked ?? null,
+          pending: diff ? { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length, firstCheck: !seen } : null,
+          check: curator.status(slug),
+        });
+      }
+      if (kind === "sessions" && id && req.method === "GET") {
+        const sess = isSessionId(id) ? readSession(slug, id) : null;
+        if (!sess) return void json(res, 404, { error: "no such practice" });
+        return void json(res, 200, sess);
+      }
+      return void json(res, 405, { error: "not allowed" });
+    }
+    if (u.pathname === "/api/lesson/board" && req.method === "PUT") {
+      // only the screen in control saves, so a stale tab can't overwrite the board
+      const fromHere = access === "local" ? browserDevice?.id === null : !!device && browserDevice?.id === device.id;
+      if (!fromHere) return void json(res, 409, { error: "another screen is in control" });
+      const target = recentRecorders.find((r) => r.meta.id === u.searchParams.get("session"));
+      if (!target) return void json(res, 409, { error: "not a recent lesson" });
+      let text: string;
+      try {
+        text = await readBody(req, BOARD_LIMIT);
+        JSON.parse(text);
+      } catch {
+        return void json(res, 413, { error: "board too large or broken" });
+      }
+      return void json(res, target.saveBoard(text) ? 200 : 500, {});
     }
     if (u.pathname === "/api/tutor" && req.method === "GET") {
       const t = readTutorSettings(libraryRoot());
@@ -374,7 +626,15 @@ export async function startServer(
       res.writeHead(200, { "content-type": "text/plain" }).end("rivendell");
       return;
     }
-    if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
+    if (u.pathname === "/mcp") return void handleMcp(req, res, hub, (srv) => registerPlanTools(srv, planStore));
+    if (u.pathname.startsWith("/mcp-course/")) {
+      const tools = curator.toolsFor(u.pathname.slice("/mcp-course/".length));
+      if (!tools) {
+        res.writeHead(404, { "content-type": "text/plain" }).end("No check is running");
+        return;
+      }
+      return void handleMcp(req, res, null, tools);
+    }
     if (u.pathname.startsWith("/mcp-prep/")) {
       const prepHub = prefetcher.hubFor(u.pathname.slice("/mcp-prep/".length));
       if (!prepHub) {
@@ -439,6 +699,8 @@ export async function startServer(
     const detach = hub.attach(send);
     ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
     if (entMsg) ws.send(JSON.stringify(entMsg));
+    if (planStore.plan) ws.send(JSON.stringify({ t: "plan", plan: planStore.plan } satisfies ServerMsg));
+    if (lessonMsg) ws.send(JSON.stringify(lessonMsg));
     const replay = hub.replay();
     if (replay.length) ws.send(JSON.stringify({ t: "board", reqId: "replay", ops: replay } satisfies ServerMsg));
     for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
@@ -458,6 +720,7 @@ export async function startServer(
     ws.on("close", () => {
       if (browser === ws) {
         browser = null;
+        browserDevice = null;
         detach();
       }
     });
