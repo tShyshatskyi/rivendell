@@ -1,0 +1,74 @@
+// A saved practice, read-only: the board as it was left, and the conversation beside it.
+import { useEffect, useMemo, useState } from "react";
+import { Excalidraw } from "@excalidraw/excalidraw";
+import { reduceChat, Rich, type ChatItem } from "../chat/Chat";
+import { api, type Practice } from "./api";
+import { durationText, practiceDate } from "./format";
+
+export function Review(props: { slug: string; sessionId: string; onBack(): void; onPractiseAgain(topic: string): void }) {
+  const [p, setP] = useState<Practice | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.practice(props.slug, props.sessionId).then(setP, () => setError("Couldn't open this practice."));
+  }, [props.slug, props.sessionId]);
+
+  const items = useMemo(() => (p ? p.chat.reduce<ChatItem[]>(reduceChat, []) : []), [p]);
+  const elements = (p?.board?.elements ?? []) as never[];
+
+  return (
+    <div className="review">
+      <div className="review-side">
+        <button type="button" className="back-link" onClick={props.onBack}>
+          ← Back to the course
+        </button>
+        {error && <p className="error-text">{error}</p>}
+        {p && (
+          <>
+            <h2 className="review-title">{p.meta.topic}</h2>
+            <p className="hint">
+              {practiceDate(p.meta.started)} · {durationText(p.meta.started, p.meta.updated)}
+              {p.meta.checks > 0 && ` · ${p.meta.correct}/${p.meta.checks} checks correct`}
+            </p>
+            <button type="button" className="primary" onClick={() => props.onPractiseAgain(p.meta.topic)}>
+              Practise this topic again
+            </button>
+            <div className="review-chat">
+              {items.map((it, i) =>
+                it.kind === "agent" ? (
+                  <div key={i} className="msg agent">
+                    <Rich text={it.text} />
+                  </div>
+                ) : it.kind === "user" ? (
+                  <div key={i} className="msg user">
+                    {it.text}
+                  </div>
+                ) : it.kind === "quick" ? (
+                  <div key={i} className={`msg quick ${it.verdict}`}>
+                    {it.text}
+                  </div>
+                ) : null,
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      <div className="review-board">
+        {p && !p.meta.hasBoard && <p className="review-empty">The board of this lesson wasn't saved (it was recorded before saving existed, or stayed empty).</p>}
+        {p?.meta.hasBoard && (
+          <Excalidraw
+            key={props.sessionId}
+            viewModeEnabled
+            initialData={{
+              elements,
+              files: (p.board?.files ?? {}) as never,
+              appState: { viewBackgroundColor: "#fdfcf8" },
+              scrollToContent: true,
+            }}
+            UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false, changeViewBackgroundColor: false } }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

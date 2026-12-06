@@ -207,6 +207,8 @@ export async function startServer(
 
   /** The lesson being recorded, and the message that tells the browser about it. */
   let recorder: SessionRecorder | null = null;
+  /** The last few lessons, so a board saved just as a new lesson starts still reaches its own lesson. */
+  const recentRecorders: SessionRecorder[] = [];
   let lessonMsg: Extract<ServerMsg, { t: "lesson" }> | null = null;
 
   async function startLesson(newTopic: string, courseName?: string, courseSlug?: string) {
@@ -233,6 +235,8 @@ export async function startServer(
     const rec = new SessionRecorder(slug, newTopic, undefined, (e) => process.stderr.write(`[library] could not save the lesson: ${e}
 `));
     recorder = rec;
+    recentRecorders.unshift(rec);
+    recentRecorders.length = Math.min(recentRecorders.length, 3);
     lessonMsg = { t: "lesson", course: slug, courseTitle: title, topic: newTopic, sessionId: rec.meta.id };
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
@@ -389,7 +393,7 @@ export async function startServer(
       const active = lessonMsg ? { course: lessonMsg.course, topic: lessonMsg.topic } : null;
       return void json(res, 200, { courses, stats: computeStats(sessions, cards, new Date()), active });
     }
-    if (u.pathname === "/api/courses" && req.method === "POST") {
+    if (u.pathname === "/api/library/courses" && req.method === "POST") {
       let body: { title?: unknown; kseCourse?: unknown };
       try {
         body = (await readJson(req)) as typeof body;
@@ -404,7 +408,7 @@ export async function startServer(
       upsertCourse(slug, title, typeof body.kseCourse === "string" && body.kseCourse ? body.kseCourse : undefined);
       return void json(res, 200, { slug });
     }
-    const courseRoute = /^\/api\/courses\/([a-z0-9-]+)(?:\/(topics|sessions)(?:\/([^/]+))?)?$/.exec(u.pathname);
+    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions)(?:\/([^/]+))?)?$/.exec(u.pathname);
     if (courseRoute) {
       const [, slug, kind, id] = courseRoute;
       const course = readCourse(slug);
@@ -436,7 +440,8 @@ export async function startServer(
       // only the screen in control saves, so a stale tab can't overwrite the board
       const fromHere = access === "local" ? browserDevice?.id === null : !!device && browserDevice?.id === device.id;
       if (!fromHere) return void json(res, 409, { error: "another screen is in control" });
-      if (!recorder || u.searchParams.get("session") !== recorder.meta.id) return void json(res, 409, { error: "not the running lesson" });
+      const target = recentRecorders.find((r) => r.meta.id === u.searchParams.get("session"));
+      if (!target) return void json(res, 409, { error: "not a recent lesson" });
       let text: string;
       try {
         text = await readBody(req, BOARD_LIMIT);
@@ -444,7 +449,7 @@ export async function startServer(
       } catch {
         return void json(res, 413, { error: "board too large or broken" });
       }
-      return void json(res, recorder.saveBoard(text) ? 200 : 500, {});
+      return void json(res, target.saveBoard(text) ? 200 : 500, {});
     }
     if (u.pathname === "/api/tutor" && req.method === "GET") {
       const t = readTutorSettings(libraryRoot());

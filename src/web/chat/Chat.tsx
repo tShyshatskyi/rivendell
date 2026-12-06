@@ -58,7 +58,7 @@ function toolLabel(title: string): string {
 }
 
 /** Minimal formatting: **bold**, `code`, line breaks. */
-function Rich({ text }: { text: string }) {
+export function Rich({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return (
     <>

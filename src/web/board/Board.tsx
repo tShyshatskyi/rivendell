@@ -46,7 +46,18 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export function Board({ ref, onTaskFrame, children }: { ref: Ref<BoardHandle>; onTaskFrame(id: string): void; children?: ReactNode }) {
+export function Board({
+  ref,
+  onTaskFrame,
+  onSceneChange,
+  children,
+}: {
+  ref: Ref<BoardHandle>;
+  onTaskFrame(id: string): void;
+  /** Every change of the scene (strokes, tutor drawings), for saving the lesson. */
+  onSceneChange?(elements: readonly { id: string; type: string; version?: number; isDeleted?: boolean; fileId?: string | null }[], files: Record<string, unknown>): void;
+  children?: ReactNode;
+}) {
   const [api, setApi] = useState<Api | null>(null);
   const apiRef = useRef<Api | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -185,6 +196,7 @@ export function Board({ ref, onTaskFrame, children }: { ref: Ref<BoardHandle>; o
       {children}
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
+        onChange={(els, _state, files) => onSceneChange?.(els as never, files as unknown as Record<string, unknown>)}
         initialData={{ appState: { viewBackgroundColor: "#fdfcf8", currentItemStrokeWidth: 1, currentItemRoughness: 0 } }}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }}
       />

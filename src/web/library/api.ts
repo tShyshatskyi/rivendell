@@ -1,0 +1,31 @@
+// The library API as the screens use it.
+import type { ChatEvent } from "../../shared/protocol";
+
+export type CourseSummary = { slug: string; title: string; kseCourse?: string; topics: number; sessions: number; lastStudied: string | null; stage: number };
+export type HomeStats = { streak: number; lessonsThisWeek: number; minutesThisWeek: number; correctShare: number | null; cards: number; cardsToRepeat: number };
+export type Library = { courses: CourseSummary[]; stats: HomeStats; active: { course: string; topic: string } | null };
+export type Topic = { id: string; title: string; created: string };
+export type SessionMeta = { id: string; course: string; topic: string; started: string; updated: string; messages: number; checks: number; correct: number; hasBoard: boolean };
+export type CourseDetail = { slug: string; title: string; kseCourse?: string; topics: Topic[]; sessions: SessionMeta[] };
+export type Practice = { meta: SessionMeta; chat: ChatEvent[]; board: { elements?: unknown[]; files?: Record<string, unknown> } | null };
+
+async function get<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status}`);
+  return (await r.json()) as T;
+}
+
+async function send<T>(url: string, method: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `${r.status}`);
+  return r.status === 204 ? (undefined as T) : ((await r.json()) as T);
+}
+
+export const api = {
+  library: () => get<Library>("/api/library"),
+  course: (slug: string) => get<CourseDetail>(`/api/library/courses/${slug}`),
+  practice: (slug: string, id: string) => get<Practice>(`/api/library/courses/${slug}/sessions/${id}`),
+  createCourse: (title: string, kseCourse?: string) => send<{ slug: string }>("/api/library/courses", "POST", { title, kseCourse }),
+  addTopic: (slug: string, title: string) => send<Topic>(`/api/library/courses/${slug}/topics`, "POST", { title }),
+  removeTopic: (slug: string, id: string) => send<void>(`/api/library/courses/${slug}/topics/${encodeURIComponent(id)}`, "DELETE"),
+};

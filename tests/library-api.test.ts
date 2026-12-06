@@ -38,18 +38,18 @@ describe("library API", () => {
   });
 
   it("creates a course, adds and removes topics", async () => {
-    const { slug } = await (await post("/api/courses", { title: "Macroeconomics I" })).json();
+    const { slug } = await (await post("/api/library/courses", { title: "Macroeconomics I" })).json();
     expect(slug).toBe("macroeconomics-i");
-    const topic = await (await post(`/api/courses/${slug}/topics`, { title: "IS-LM" })).json();
-    expect((await (await api(`/api/courses/${slug}`)).json()).topics.map((t: { title: string }) => t.title)).toEqual(["IS-LM"]);
-    expect((await api(`/api/courses/${slug}/topics/${topic.id}`, { method: "DELETE" })).status).toBe(204);
-    expect((await post("/api/courses", { title: "  " })).status).toBe(400);
+    const topic = await (await post(`/api/library/courses/${slug}/topics`, { title: "IS-LM" })).json();
+    expect((await (await api(`/api/library/courses/${slug}`)).json()).topics.map((t: { title: string }) => t.title)).toEqual(["IS-LM"]);
+    expect((await api(`/api/library/courses/${slug}/topics/${topic.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await post("/api/library/courses", { title: "  " })).status).toBe(400);
   });
 
   it("records a lesson started from a course, saves its board, and shows it as a practice", async () => {
     const t = await tab();
     t.ws.send(JSON.stringify({ t: "start", topic: "Phillips curve", courseSlug: "macroeconomics-i" }));
-    const lesson = (await t.waitFor("lesson", "Phillips curve")) as { course: string; sessionId: string; courseTitle: string };
+    const lesson = (await t.waitFor("lesson", "Phillips curve")) as unknown as { course: string; sessionId: string; courseTitle: string };
     expect(lesson).toMatchObject({ course: "macroeconomics-i", courseTitle: "Macroeconomics I" });
 
     const scene = JSON.stringify({ elements: [{ id: "a", type: "freedraw" }], files: {} });
@@ -58,10 +58,10 @@ describe("library API", () => {
     t.ws.send(JSON.stringify({ t: "user", text: "hello" }));
     await new Promise((r) => setTimeout(r, 1300)); // the recorder writes within a second
 
-    const course = await (await api("/api/courses/macroeconomics-i")).json();
+    const course = await (await api("/api/library/courses/macroeconomics-i")).json();
     expect(course.topics.map((x: { title: string }) => x.title)).toContain("Phillips curve");
     expect(course.sessions[0]).toMatchObject({ id: lesson.sessionId, topic: "Phillips curve", hasBoard: true });
-    const practice = await (await api(`/api/courses/macroeconomics-i/sessions/${lesson.sessionId}`)).json();
+    const practice = await (await api(`/api/library/courses/macroeconomics-i/sessions/${lesson.sessionId}`)).json();
     expect(practice.board.elements[0].id).toBe("a");
     expect(practice.chat.some((e: { text?: string }) => e.text === "hello")).toBe(true);
 
@@ -81,7 +81,7 @@ describe("library API", () => {
   it("refuses a board from a tab that isn't in control", async () => {
     const a = await tab();
     a.ws.send(JSON.stringify({ t: "start", topic: "Inflation", courseSlug: "macroeconomics-i" }));
-    const lesson = (await a.waitFor("lesson", "Inflation")) as { sessionId: string };
+    const lesson = (await a.waitFor("lesson", "Inflation")) as unknown as { sessionId: string };
     a.ws.close();
     await new Promise((r) => setTimeout(r, 100));
     const res = await api(`/api/lesson/board?session=${lesson.sessionId}`, { method: "PUT", body: "{}" });
@@ -89,7 +89,20 @@ describe("library API", () => {
   });
 
   it("answers 404 for unknown or tricky course and practice paths", async () => {
-    expect((await api("/api/courses/nope")).status).toBe(404);
-    expect((await api("/api/courses/macroeconomics-i/sessions/..%2F..%2Fx")).status).toBe(404);
+    expect((await api("/api/library/courses/nope")).status).toBe(404);
+    expect((await api("/api/library/courses/macroeconomics-i/sessions/..%2F..%2Fx")).status).toBe(404);
+  });
+});
+
+describe("the board of the previous lesson", () => {
+  it("can still be saved just after the next lesson starts", async () => {
+    const t = await tab();
+    t.ws.send(JSON.stringify({ t: "start", topic: "Money supply", courseSlug: "macroeconomics-i" }));
+    const first = (await t.waitFor("lesson", "Money supply")) as unknown as { sessionId: string };
+    t.ws.send(JSON.stringify({ t: "start", topic: "Interest rates", courseSlug: "macroeconomics-i" }));
+    await t.waitFor("lesson", "Interest rates");
+    const res = await api(`/api/lesson/board?session=${first.sessionId}`, { method: "PUT", body: JSON.stringify({ elements: [], files: {} }) });
+    expect(res.status).toBe(200);
+    t.ws.close();
   });
 });

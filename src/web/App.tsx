@@ -13,6 +13,10 @@ import { fullscreenSupported, isFullscreen, onFullscreenChange, toggleFullscreen
 import { clampChatWidth, readChatWidth, writeChatWidth } from "./chatWidth";
 import { Settings } from "./settings/Settings";
 import { needsPairing } from "./settings/needsPairing";
+import { Home } from "./library/Home";
+import { CoursePage } from "./library/CoursePage";
+import { Review } from "./library/Review";
+import { sceneToSave, sceneVersion } from "./board/save";
 
 type Side = "left" | "right";
 
@@ -116,6 +120,40 @@ export function App() {
     return () => clearTimeout(t);
   }, [status]);
   const [courses, setCourses] = useState<{ name: string }[]>([]);
+  // what fills the main area: the lesson, or a library screen laid over it (the lesson keeps running underneath)
+  type View = { k: "lesson" } | { k: "home" } | { k: "course"; slug: string } | { k: "review"; slug: string; id: string };
+  const [view, setView] = useState<View>({ k: "home" });
+  type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
+  const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
+  const lessonRef = useRef<LessonInfo | null>(null);
+
+  // ---- saving the board of the running lesson: 3 s after the last change, and when leaving the page
+  const boardSave = useRef<{ version: string; timer: number | null; pending: unknown }>({ version: "", timer: null, pending: null });
+  const flushBoard = (leaving = false) => {
+    const st = boardSave.current;
+    if (st.timer) window.clearTimeout(st.timer);
+    st.timer = null;
+    const l = lessonRef.current;
+    const p = st.pending;
+    st.pending = null;
+    if (!l || !p) return;
+    const body = JSON.stringify(p);
+    // keepalive lets a save finish while the page closes, but only for small bodies
+    void fetch(`/api/lesson/board?session=${l.sessionId}`, { method: "PUT", body, keepalive: leaving && body.length < 60_000 }).catch(() => {});
+  };
+  const onSceneChange = (els: Parameters<typeof sceneVersion>[0], files: Record<string, unknown>) => {
+    if (!lessonRef.current) return;
+    const v = sceneVersion(els);
+    if (v === boardSave.current.version) return;
+    boardSave.current.version = v;
+    boardSave.current.pending = sceneToSave(els, files);
+    if (!boardSave.current.timer) boardSave.current.timer = window.setTimeout(() => flushBoard(), 3000);
+  };
+  useEffect(() => {
+    const leave = () => flushBoard(true);
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
   const [course, setCourse] = useState("");
 
   useEffect(() => {
@@ -136,6 +174,10 @@ export function App() {
           setDetail(m.detail);
           setActiveTopic(m.topic);
           break;
+        case "lesson":
+          lessonRef.current = m;
+          setLessonInfo(m);
+          break;
         case "chat":
           setItems((it) => reduceChat(it, m.event));
           break;
@@ -151,6 +193,8 @@ export function App() {
           setAnswerLabel(m.answerLabel);
           break;
         case "reset":
+          flushBoard(); // the last strokes belong to the lesson that is ending
+          boardSave.current.version = "";
           setItems([]);
           setTaskFrame(null);
           board.current?.reset();
@@ -184,19 +228,26 @@ export function App() {
 
   const start = () => {
     if (!topic.trim()) return;
-    conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined });
+    // a topic typed while a course is open goes into that course
+    const courseSlug = view.k === "course" || view.k === "review" ? view.slug : undefined;
+    conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined, courseSlug });
     setTopic("");
+    setView({ k: "lesson" });
+  };
+  const startInCourse = (slug: string, t: string) => {
+    conn.current?.send({ t: "start", topic: t, courseSlug: slug });
+    setView({ k: "lesson" });
   };
 
   return (
     <div className={barHidden ? "app bar-hidden" : "app"}>
       <header className="topbar">
-        <div className="brand">
+        <button type="button" className="brand" onClick={() => setView({ k: "home" })} title="Home: your courses and progress">
           <span className="logo" aria-hidden>
             🌿
           </span>
           Rivendell
-        </div>
+        </button>
         <form
           className="topic"
           onSubmit={(e) => {
@@ -295,7 +346,7 @@ export function App() {
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
         <ChatResizer side={chatSide} width={chatWidth} onChange={setChatWidth} onDone={(w) => writeChatWidth(localStorage, w)} />
-        <Board ref={board} onTaskFrame={setTaskFrame}>
+        <Board ref={board} onTaskFrame={setTaskFrame} onSceneChange={onSceneChange}>
           {barHidden && (
             <div className="view-pill">
               <button type="button" onClick={toggleBar} title="Show Rivendell's top bar again">
@@ -309,6 +360,34 @@ export function App() {
             </div>
           )}
         </Board>
+        {view.k !== "lesson" && (
+          <div className="screen">
+            {view.k === "home" && (
+              <Home
+                kseCourses={courses.map((c) => c.name)}
+                lessonTopic={lessonInfo ? lessonInfo.topic : null}
+                onContinue={() => setView({ k: "lesson" })}
+                onOpenCourse={(slug) => setView({ k: "course", slug })}
+              />
+            )}
+            {view.k === "course" && (
+              <CoursePage
+                slug={view.slug}
+                onBack={() => setView({ k: "home" })}
+                onStart={(t) => startInCourse(view.slug, t)}
+                onReview={(id) => setView({ k: "review", slug: view.slug, id })}
+              />
+            )}
+            {view.k === "review" && (
+              <Review
+                slug={view.slug}
+                sessionId={view.id}
+                onBack={() => setView({ k: "course", slug: view.slug })}
+                onPractiseAgain={(t) => startInCourse(view.slug, t)}
+              />
+            )}
+          </div>
+        )}
       </main>
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} chatSide={chatSide} onSwitchSide={switchSide} />}
       {stopped && (
