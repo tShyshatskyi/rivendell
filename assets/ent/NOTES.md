@@ -1,5 +1,28 @@
 # Ent mascot — notes
 
+**Current: v5 "Lorekeeper" (`v5/`, 96×96, feet on row 93)** — an ancient walking oak spirit that guards knowledge:
+mossy leaf-cloak and long moss beard, glowing amber eyes, a glowing "heart of knowledge" in its chest hollow,
+blue runes in the bark, an owl on its shoulder and two lanterns hanging from its antler-branch crown.
+
+Design came from an image model (`ref/`: first concept, simplified 7-stage sheet, 4×4 animation storyboard).
+`build_lorekeeper.py` recovers the real pixel grid from the upscaled storyboard (shared 3.6px cell, per-panel phase,
+median per cell), snaps all frames to one 31-colour palette, removes background/ground line, and aligns every frame
+on the roots so the body does not jitter. Then imported into Aseprite: `v5/lorekeeper-s5.aseprite`
+(tags idle/think/joy/sleep, validate: clean), `lorekeeper-s5.gif` (3×), `lorekeeper-s5-sheet.png/.json`.
+
+| tag | frames | what happens |
+|---|---|---|
+| idle | 900/450/450/140 ms | breathes, lanterns sway, blinks |
+| think | 500/500/500/700 | hand to beard, strokes it, amber motes |
+| joy | 180/220/260/400 | arms up, hop with sparks, owl flaps |
+| sleep | 700/900/900/700 | eyes close, head lowers, wakes |
+
+Not done yet: only the adult stage (5 of 7) is animated; other stages exist only in `ref/lorekeeper-stages-simple.png`.
+Wilt is not in the storyboard.
+
+---
+
+## Previous: v4
 **Current: v4 (`v4/`, 64×96)** — a tall, slender, wise tree-shepherd: long bark body, long arms with twig fingers,
 root legs, a long face with heavy brows, deep-set eyes with a golden glint, a long nose, a moss beard that grows with
 the stages, antler-like branches with leaf crowns, and the sprout with the golden leaf of knowledge. Elders carry a staff.

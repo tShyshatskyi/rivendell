@@ -1,0 +1,43 @@
+{
+ "frameWidth": 96,
+ "frameHeight": 96,
+ "groundRow": 94,
+ "anims": {
+  "idle": {
+   "file": "lk-s5-idle.png",
+   "durations": [
+    900,
+    450,
+    450,
+    140
+   ]
+  },
+  "think": {
+   "file": "lk-s5-think.png",
+   "durations": [
+    500,
+    500,
+    500,
+    700
+   ]
+  },
+  "joy": {
+   "file": "lk-s5-joy.png",
+   "durations": [
+    180,
+    220,
+    260,
+    400
+   ]
+  },
+  "sleep": {
+   "file": "lk-s5-sleep.png",
+   "durations": [
+    700,
+    900,
+    900,
+    700
+   ]
+  }
+ }
+}
