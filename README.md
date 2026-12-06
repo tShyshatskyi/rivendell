@@ -12,6 +12,8 @@ npm install
 npm run build
 npm start          # opens http://127.0.0.1:4646
 ```
+On Windows you can instead double-click **`Rivendell.cmd`** (or a desktop shortcut to it): it builds, starts the server and opens the browser, or just opens it if Rivendell is already running. Close its window to stop.
+
 Dev mode with hot reload: `npm run dev`. Tests: `npm test`.
 
 Lessons are stored in `~/Rivendell` (override with `RIVENDELL_HOME`).
