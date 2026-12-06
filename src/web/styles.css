@@ -374,3 +374,34 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; pointer-events: none;
   padding: 5px 12px; font-size: 12.5px; border-radius: 999px; background: rgba(35, 64, 43, 0.85); color: #fff;
 }
+
+/* ---- the task card (PC) ---- */
+.task-card { margin: 8px 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--moss, #6b8f4e); border-radius: 12px; background: #fff; }
+.task-title { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--forest, #23402b); }
+.task-statement { margin: 6px 0 0; font-size: 17px; line-height: 1.5; white-space: pre-wrap; }
+.task-parts { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.task-parts li { display: flex; gap: 8px; padding: 4px 6px; border-radius: 8px; color: #555; }
+.task-parts li.current { background: #eef4ec; color: #111; font-weight: 600; }
+.task-parts li.done { color: #8a8a8a; text-decoration: line-through; }
+.task-mark { width: 18px; flex: none; text-align: center; }
+.task-parts li.done .task-mark { color: var(--moss, #6b8f4e); text-decoration: none; }
+.task-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.task-choices button { text-align: left; padding: 8px 12px; font-size: 15px; border-radius: 10px; }
+.task-choices button b { margin-right: 8px; }
+.task-choices button.picked { background: #eef4ec; border-color: var(--moss, #6b8f4e); opacity: 1; }
+.board-card { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 6; width: min(520px, 70%); }
+.board-card .task-card { margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15); }
+.board-card .task-choices button { min-height: 48px; }
+
+/* ---- the course slides over the board (PC) ---- */
+.slides-open { position: absolute; top: 70px; left: 16px; z-index: 5; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: rgba(253, 252, 248, 0.95); border: 1px solid var(--line); }
+.app:not(.role-desk) .slides-open { top: auto; bottom: 64px; }
+.slides-panel {
+  position: absolute; inset: 12px; z-index: 8; display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  background: #fdfcf8; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+}
+.slides-head, .slides-foot { display: flex; align-items: center; gap: 8px; }
+.slides-head select { flex: 1; min-width: 0; }
+.slides-page { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; background: #fff; border-radius: 10px; }
+.slides-page img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.slides-foot .primary { margin-left: auto; }

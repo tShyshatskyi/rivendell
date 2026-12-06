@@ -37,6 +37,8 @@ export function reduceChat(items: ChatItem[], e: ChatEvent): ChatItem[] {
 }
 
 const TOOL_LABEL: Record<string, string> = {
+  task_part_done: "ticking off a part",
+  ask_choice: "asking a quick question",
   board_new_frame: "opening a frame",
   board_text: "writing",
   board_plot: "drawing a graph",

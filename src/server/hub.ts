@@ -1,6 +1,6 @@
 // BoardHub: the bridge between MCP tools (agent side) and the browser that owns the board.
 import { randomUUID } from "node:crypto";
-import type { BoardOp, ClientMsg, Region, ServerMsg } from "../shared/protocol";
+import type { BoardOp, ClientMsg, Region, ServerMsg, TaskCard } from "../shared/protocol";
 import { FrameLayout } from "./layout";
 import { CardDeck } from "./cards";
 
@@ -25,6 +25,21 @@ export class BoardHub {
   /** What the student drew since the last check, when they pressed Check without a task frame. */
   workRegion: Region | null = null;
 
+  /** The task the PC shows (statement, parts, or a choice question). */
+  card: TaskCard | null = null;
+  onCard: ((c: TaskCard | null) => void) | null = null;
+  setCard(c: TaskCard | null): void {
+    this.card = c;
+    this.onCard?.(c);
+  }
+  /** The student clicked a choice: its text ("B) falls"), or null if there is nothing to pick. */
+  pickChoice(i: number): string | null {
+    const c = this.card;
+    if (!c?.choices || c.picked !== undefined || !Number.isInteger(i) || i < 0 || i >= c.choices.length) return null;
+    this.setCard({ ...c, picked: i });
+    return `${String.fromCharCode(65 + i)}) ${c.choices[i]}`;
+  }
+
   /** Called after a batch of tutor ops reached the board (the desk follows the tutor's focus). */
   onApplied: ((ops: BoardOp[]) => void) | null = null;
 
@@ -40,6 +55,7 @@ export class BoardHub {
 
   /** Start a fresh board (new lesson). */
   reset(): void {
+    this.card = null;
     this.els.clear();
     this.files = {};
     this.syncedAt = 0;

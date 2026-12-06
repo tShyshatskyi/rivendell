@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg } from "../shared/protocol";
+import type { LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
@@ -19,6 +19,8 @@ import { Review } from "./library/Review";
 import { PlanPanel } from "./plan/PlanPanel";
 import { sceneToSave, sceneVersion } from "./board/save";
 import { BoardRail } from "./board/BoardRail";
+import { TaskCard } from "./task/TaskCard";
+import { SlidesPanel } from "./task/SlidesPanel";
 import { readDeviceMode, writeDeviceMode, type DeviceMode } from "./device";
 
 type Side = "left" | "right";
@@ -139,6 +141,8 @@ export function App() {
   // this device: the whole app, or the board next to a PC; the server says what it does right now
   const [deviceMode] = useState<DeviceMode>(() => readDeviceMode(localStorage, location.search));
   const [role, setRole] = useState<ScreenRole>("full");
+  const [card, setCard] = useState<Card | null>(null);
+  const [slidesOpen, setSlidesOpen] = useState(false);
   // the tablet's buttons sit on the side of the free hand: right for a left-handed writer (and clear of the pen styles)
   const [railSide, setRailSide] = useState(() => readPref(localStorage, "rivendell.railSide", ["left", "right"] as const, "right"));
   const switchRail = () =>
@@ -243,6 +247,7 @@ export function App() {
           boardSave.current.version = "";
           setItems([]);
           setTaskFrame(null);
+          setCard(null);
           board.current?.reset();
           break;
         case "role":
@@ -254,6 +259,9 @@ export function App() {
           break;
         case "follow":
           board.current?.follow(m.frameId);
+          break;
+        case "task_card":
+          setCard(m.card);
           break;
         case "board":
           board.current
@@ -392,6 +400,7 @@ export function App() {
                 onToggle={toggleEnt}
               />
               {plan && <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live />}
+              {card && <TaskCard card={card} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
             </>
           }
           hasTask={taskFrame !== null}
@@ -447,6 +456,26 @@ export function App() {
             </button>
           )}
           {role === "desk" && <div className="desk-note">✎ You write on the tablet · this is a live copy</div>}
+          {role === "board" && card?.choices && card.picked === undefined && (
+            <div className="board-card">
+              <TaskCard card={card} compact onPick={(index) => conn.current?.send({ t: "choice", index })} />
+            </div>
+          )}
+          {role !== "board" && lessonInfo && !slidesOpen && (
+            <button type="button" className="slides-open" onClick={() => setSlidesOpen(true)} title="Read the course slides; put a page on the board to write on it">
+              📄 Slides
+            </button>
+          )}
+          {role !== "board" && slidesOpen && (
+            <SlidesPanel
+              toTablet={role === "desk"}
+              onClose={() => setSlidesOpen(false)}
+              onToBoard={(file, page) => {
+                conn.current?.send({ t: "slide_to_board", file, page });
+                setSlidesOpen(false);
+              }}
+            />
+          )}
           {barHidden && (
             <div className="view-pill">
               <button type="button" onClick={toggleBar} title="Show Rivendell's top bar again">

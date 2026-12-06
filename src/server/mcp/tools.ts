@@ -147,13 +147,20 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           .optional()
           .describe("For task frames with a single numeric or algebraic final answer: the expected answer (e.g. '400', '2(x+1)'). The app then gives the student an answer box and checks it instantly."),
         answerLabel: z.string().optional().describe("Label for the answer box, e.g. 'Y* =' or 'Multiplier ='"),
+        statement: z
+          .string()
+          .optional()
+          .describe("For task frames: the full task text with all given data. It is shown large on the student's PC; keep only a short header on the board."),
+        parts: z.array(z.string()).optional().describe("For multi-part tasks: the parts in order (a, b, c…). Tick them off with task_part_done."),
       },
     },
-    ({ kind, title, answer, answerLabel }) =>
+    ({ kind, title, answer, answerLabel, statement, parts }) =>
       guarded(async () => {
         const f = L.newFrame(kind, title);
         await send([frameOp(f), { op: "focus", frameId: f.id }]);
+        if (kind === "explain") hub.setCard(null);
         if (kind === "task") {
+          hub.setCard({ frameId: f.id, title, statement, parts: parts?.map((text) => ({ text, done: false })) });
           if (answer) hub.answers.set(f.id, { answer, label: answerLabel });
           hub.onTask?.(f.id, answer ? (answerLabel ?? "Final answer") : undefined);
         }
@@ -338,6 +345,35 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId: fb.id });
         await send(ops);
         return ok(`feedback added under ${frameId}`);
+      }),
+  );
+
+  server.registerTool(
+    "task_part_done",
+    {
+      description: "Tick off a part of the current multi-part task once the student got it right; the PC then highlights the next part.",
+      inputSchema: { part: z.number().int().min(1).describe("1-based part number") },
+    },
+    ({ part }) =>
+      guarded(async () => {
+        const c = hub.card;
+        if (!c?.parts?.[part - 1]) throw new Error(c?.parts ? `The task has ${c.parts.length} parts` : "The current task has no parts");
+        hub.setCard({ ...c, parts: c.parts.map((p, i) => (i === part - 1 ? { ...p, done: true } : p)) });
+        return ok(`part ${part} done`);
+      }),
+  );
+
+  server.registerTool(
+    "ask_choice",
+    {
+      description:
+        "Ask a quick multiple-choice question (concept check, warm-up). The student answers with a click; you get it as [CHOICE]. Use for checks that need no drawing.",
+      inputSchema: { question: z.string(), options: z.array(z.string()).min(2).max(6) },
+    },
+    ({ question, options }) =>
+      guarded(async () => {
+        hub.setCard({ frameId: null, title: "Quick question", statement: question, choices: options });
+        return ok("question shown; wait for the student's [CHOICE]");
       }),
   );
 

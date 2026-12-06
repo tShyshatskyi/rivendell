@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -82,6 +82,51 @@ describe("a PC and a tablet together", () => {
     await c.callTool({ name: "board_new_frame", arguments: { kind: "explain", title: "Next idea" } });
     await pc.waitFor((m) => m.t === "board" && JSON.stringify(m.ops).includes("Next idea"));
     await c.close();
+    pc.ws.close();
+  });
+});
+
+describe("the task card, choices and slides", () => {
+  it("a choice question reaches every screen; a click answers it once", async () => {
+    const pc = await screen(false);
+    pc.send({ t: "start", topic: "Multiplier" });
+    await pc.waitFor((m) => m.t === "lesson" && m.topic === "Multiplier");
+    const c = await tutor();
+    await c.callTool({ name: "ask_choice", arguments: { question: "If MPC rises, k…", options: ["rises", "falls"] } });
+    expect(await pc.waitFor((m) => m.t === "task_card" && m.card !== null)).toMatchObject({ card: { choices: ["rises", "falls"] } });
+    pc.send({ t: "choice", index: 0 });
+    pc.send({ t: "choice", index: 1 }); // a second click changes nothing
+    await pc.waitFor((m) => m.t === "chat" && (m.event as { text?: string }).text === "My answer: A) rises");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(pc.msgs.filter((m) => m.t === "chat" && String((m.event as { text?: string }).text).startsWith("My answer")).length).toBe(1);
+    // a new screen gets the card too
+    const late = await screen(false);
+    expect(await late.waitFor((m) => m.t === "task_card")).toMatchObject({ card: { picked: 0 } });
+    await c.close();
+    late.ws.close();
+  });
+
+  it("lists the lesson's slides without answer keys and puts a page on the board in its own frame", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "rv-mat-"));
+    mkdirSync(path.join(root, "Macro", "Lectures"), { recursive: true });
+    writeFileSync(path.join(root, "Macro", "Lectures", "Lecture 5 IS-LM.pdf"), "%PDF-1.4 test");
+    writeFileSync(path.join(root, "Macro", "Lectures", "Seminar 4 answers.pdf"), "%PDF-1.4 test");
+    process.env.RIVENDELL_MATERIALS = root;
+    const pc = await screen(false);
+    pc.send({ t: "start", topic: "IS-LM", course: "Macro" });
+    await pc.waitFor((m) => m.t === "lesson" && m.topic === "IS-LM");
+    const list = (await (await fetch(`${srv.url}/api/lesson/materials`)).json()) as { items: { path: string }[] };
+    expect(list.items.map((i) => i.path)).toEqual(["Lectures/Lecture 5 IS-LM.pdf"]);
+
+    pc.send({ t: "slide_to_board", file: "Lectures/Seminar 4 answers.pdf", page: 1 }); // refused: an answer key
+    pc.send({ t: "slide_to_board", file: "../secret.pdf", page: 1 }); // refused: outside the course
+    pc.send({ t: "slide_to_board", file: "Lectures/Lecture 5 IS-LM.pdf", page: 3 });
+    const b = (await pc.waitFor((m) => m.t === "board" && JSON.stringify(m.ops).includes('"pdf"'))) as unknown as { ops: { op: string; title?: string; page?: number }[] };
+    expect(b.ops.find((o) => o.op === "frame")!.title).toBe("Lecture 5 IS-LM, p. 3");
+    expect(b.ops.find((o) => o.op === "pdf")!.page).toBe(3);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(pc.msgs.filter((m) => m.t === "board" && JSON.stringify(m.ops).includes('"pdf"')).length).toBe(1);
+    delete process.env.RIVENDELL_MATERIALS;
     pc.ws.close();
   });
 });

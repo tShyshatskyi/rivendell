@@ -1,6 +1,6 @@
 // Live check of two screens: a PC (desk) and a tablet (board only) on one lesson. The tutor's tools are called
 // directly (no real tutor). `npx tsx scripts/two-screens-check.ts OUT_DIR`
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, type Page } from "playwright-core";
@@ -9,6 +9,11 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 const out = process.argv[2] ?? ".";
 process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rv-two-"));
+// a course folder with a tiny two-page "lecture"
+const matRoot = mkdtempSync(path.join(tmpdir(), "rv-two-mat-"));
+mkdirSync(path.join(matRoot, "Macro", "Lectures"), { recursive: true });
+writeFileSync(path.join(matRoot, "Macro", "Lectures", "Lecture 5 Multiplier.pdf"), tinyPdf(["Lecture 5: the multiplier", "k = 1 / (1 - MPC)"]));
+process.env.RIVENDELL_MATERIALS = matRoot;
 const { startServer } = await import("../src/server/index");
 const srv = await startServer({ port: 0, startAgent: false, remoteHost: null });
 const log = (...a: unknown[]) => console.log(...a);
@@ -37,6 +42,7 @@ const tool = (name: string, args: Record<string, unknown>) => tutor.callTool({ n
 
 // 1. the PC starts a lesson, alone it is the whole app
 await pc.goto(srv.url);
+await pc.selectOption(".topbar select", "Macro");
 await pc.fill(".topbar input", "Multiplier");
 await pc.click("text=Start lesson");
 await pc.waitForFunction(() => !document.querySelector(".screen"));
@@ -78,6 +84,30 @@ log("5. check reached the PC chat; snapshot:", snap.isError ? snap.content[0].te
 await pad.screenshot({ path: `${out}/t1-tablet.png` });
 await pc.screenshot({ path: `${out}/t2-desk.png` });
 
+// 5b. the task card on the PC, a choice question on both screens, a slide put on the board from the PC
+await tool("board_new_frame", { kind: "task", title: "Fiscal multiplier", statement: "C = 100 + 0.8Y, I = 200, G = 300.", parts: ["Find equilibrium Y.", "Find the multiplier.", "G rises by 50: find the new Y."] });
+await tool("task_part_done", { part: 1 });
+await pc.waitForTimeout(500);
+log("5b. PC card:", (await pc.locator(".task-card .task-statement").textContent()) ?? "none", "| current part:", await pc.locator(".task-parts li.current").textContent());
+await pc.screenshot({ path: `${out}/t3-desk-card.png` });
+await tool("ask_choice", { question: "If MPC rises, the multiplier…", options: ["rises", "falls", "stays the same"] });
+await pad.waitForSelector(".board-card .task-choices");
+await pad.screenshot({ path: `${out}/t4-tablet-choice.png` });
+await pad.click(".board-card .task-choices button >> nth=0");
+await pc.waitForSelector("text=My answer: A) rises");
+log("    choice answered on the tablet; tablet card gone:", (await pad.locator(".board-card").count()) === 0);
+await pc.click("text=📄 Slides");
+await pc.waitForSelector(".slides-page img");
+await pc.click(".slides-foot >> text=▶");
+await pc.waitForTimeout(500);
+await pc.screenshot({ path: `${out}/t5-desk-slides.png` });
+await pc.click("text=To the tablet's board");
+await pad.waitForTimeout(1500);
+const slideFrame = (await scene(pad)).some((e: any) => e.type === "frame") && (await pad.evaluate(() => (window as any).__rivendellBoard.getSceneElements().some((e: any) => e.type === "frame" && e.name === "Lecture 5 Multiplier, p. 2")));
+const slideImg = await pad.evaluate(() => (window as any).__rivendellBoard.getSceneElements().filter((e: any) => e.type === "image").length);
+log("    slide on the tablet: frame", slideFrame, "| images", slideImg);
+await pad.screenshot({ path: `${out}/t6-tablet-slide.png` });
+
 // 6. the tablet goes away: the PC gets the board back with every stroke
 await pad.close();
 await pc.waitForFunction(() => !document.querySelector(".desk-note"));
@@ -94,3 +124,29 @@ await tutor.close();
 await browser.close();
 await srv.close();
 process.exit(0);
+
+/** A minimal PDF with one line of text per page. */
+function tinyPdf(lines: string[]): string {
+  const objs: string[] = [];
+  const pageIds = lines.map((_, i) => 3 + i * 2);
+  const font = 3 + lines.length * 2;
+  objs.push("<< /Type /Catalog /Pages 2 0 R >>");
+  objs.push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${lines.length} >>`);
+  lines.forEach((t, i) => {
+    const content = `BT /F1 36 Tf 60 300 Td (${t.replace(/[()\\]/g, "")}) Tj ET`;
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 450] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${4 + i * 2} 0 R >>`);
+    objs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
+  objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  let out = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offsets.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return out;
+}
+

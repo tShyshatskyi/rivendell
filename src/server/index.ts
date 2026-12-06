@@ -1,6 +1,6 @@
 // Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
 import http from "node:http";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,11 +14,11 @@ import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "./tutor/messages";
-import { withLayout } from "./mcp/tools";
+import { materialUrl, SLIDE_H, SLIDE_W, withLayout } from "./mcp/tools";
 import { Screens } from "./screens";
 import { ensureCourse, libraryRoot, slugify } from "./library";
 import { DeviceStore, type Device } from "./devices";
-import { listCourses, materialsRoot, resolveMaterial } from "./materials";
+import { classify, listCourses, listMaterials, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
@@ -158,6 +158,7 @@ export async function startServer(
     }
     const d = screens.desk();
     if (d !== desk) {
+      if (!!d !== !!desk) noteScreens();
       desk = d;
       if (d) {
         const sc = hub.scene();
@@ -167,6 +168,19 @@ export async function startServer(
       }
     }
   };
+  /** Tells the tutor how many screens the student has, with the next message. */
+  const screensNote = () =>
+    screens.desk()
+      ? "[SCREENS two] I now have two screens: the PC shows the chat and the task card, I write on a tablet that shows only the board. Put long text in chat and full task text in `statement`; keep the board for drawings, short headers and my writing."
+      : "[SCREENS one] I am back to one screen (chat and board side by side).";
+  let lastScreens = "";
+  const noteScreens = () => {
+    const n = screensNote();
+    if (n === lastScreens) return;
+    lastScreens = n;
+    if (agent) pendingNotes.push(n);
+  };
+  hub.onCard = (card) => send({ t: "task_card", card });
   hub.onApplied = (ops) => {
     for (const op of ops) if (op.op === "focus") wsSend(desk, { t: "follow", frameId: op.frameId });
   };
@@ -329,6 +343,8 @@ export async function startServer(
     prefetcher.stop();
     prefetchedFor = null;
     pendingNotes = [];
+    lastScreens = "";
+    if (screens.desk()) noteScreens();
     topic = newTopic;
     chatLog = [];
     hub.reset();
@@ -457,6 +473,38 @@ export async function startServer(
         if (agent) void agent.send(withGuess(m.answer ? answerPrompt(m.text) : m.text));
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
+      case "choice": {
+        const picked = hub.pickChoice(m.index);
+        if (!picked) return;
+        pushChat({ kind: "user", text: `My answer: ${picked}` });
+        recorder?.check();
+        if (agent) void agent.send(withGuess(`[CHOICE] ${picked}`));
+        return;
+      }
+      case "slide_to_board": {
+        // the student puts a lecture page on the board to write on it
+        const c = hub.course;
+        if (!c || !lessonMsg || !Number.isInteger(m.page) || m.page < 1) return;
+        try {
+          resolveMaterial(c.dir, m.file);
+        } catch {
+          return;
+        }
+        if (!m.file.toLowerCase().endsWith(".pdf") || classify(m.file.split("/").pop() ?? m.file) === "answers") return;
+        const name = (m.file.split("/").pop() ?? m.file).replace(/\.pdf$/i, "");
+        const f = hub.layout.newFrame("explain", `${name}, p. ${m.page}`);
+        const pos = hub.layout.place(f.id, SLIDE_W, SLIDE_H);
+        const ops: BoardOp[] = [
+          { op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h },
+          { op: "pdf", frameId: f.id, id: randomUUID(), url: materialUrl(m.file), page: m.page, x: pos.x, y: pos.y, w: SLIDE_W, h: SLIDE_H },
+          { op: "focus", frameId: f.id },
+        ];
+        hub
+          .apply(withLayout(hub, ops))
+          .then(() => pendingNotes.push(`[SLIDE] I put ${m.file} page ${m.page} on the board (frame ${f.id}) to write on it.`))
+          .catch((e: Error) => pushChat({ kind: "error", text: `Couldn't put the slide on the board: ${e.message}` }));
+        return;
+      }
       case "my_space": {
         // a frame of the student's own, under everything: they explain their thinking there, then press Check
         if (!lessonMsg) return;
@@ -672,6 +720,12 @@ export async function startServer(
       }
       return void json(res, 405, { error: "not allowed" });
     }
+    if (u.pathname === "/api/lesson/materials" && req.method === "GET") {
+      // the lesson's course slides and seminars for the PC's viewer (never the answer keys)
+      const c = hub.course;
+      const items = c ? listMaterials(c.dir).filter((x) => x.kind !== "answers" && x.path.toLowerCase().endsWith(".pdf")) : [];
+      return void json(res, 200, { course: c?.name ?? null, items: items.map((x) => ({ path: x.path, kind: x.kind, url: materialUrl(x.path) })) });
+    }
     if (u.pathname === "/api/lesson/board" && req.method === "PUT") {
       // only the screen in control saves, so a stale tab can't overwrite the board
       const by = holder ? deviceOf.get(holder) : undefined;
@@ -796,6 +850,7 @@ export async function startServer(
     if (entMsg) ws.send(JSON.stringify(entMsg));
     if (planStore.plan) ws.send(JSON.stringify({ t: "plan", plan: planStore.plan } satisfies ServerMsg));
     if (lessonMsg) ws.send(JSON.stringify(lessonMsg));
+    if (hub.card) ws.send(JSON.stringify({ t: "task_card", card: hub.card } satisfies ServerMsg));
     for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
     screens.join(ws, asBoard, who.name);
     settleScreens();

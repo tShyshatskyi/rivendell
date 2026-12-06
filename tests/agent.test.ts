@@ -101,7 +101,7 @@ describe("buildActionPrompt", () => {
   });
   it("system prompt covers the core rules", () => {
     const p = loadSystemPrompt();
-    for (const s of ["[CHECK", "[HINT]", "[ANSWER]", "own-space", "[CHECK work", "My space", "plan_set", "plan_done", "[TIME]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
+    for (const s of ["[CHECK", "[HINT]", "[ANSWER]", "own-space", "[CHECK work", "My space", "ask_choice", "task_part_done", "[CHOICE]", "[SCREENS two]", "[SLIDE]", "statement", "plan_set", "plan_done", "[TIME]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
   });
   it("start prompt mentions the linked course", () => {
     expect(startPrompt("IS-LM", "ECON202 Macro")).toContain('course "ECON202 Macro"');
