@@ -134,6 +134,8 @@ export function App() {
   type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
   const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
   const lessonRef = useRef<LessonInfo | null>(null);
+  /** When the last check was asked (ms): a check without a task looks at what was written after it. */
+  const lastCheckAt = useRef(0);
   // the app opens on Home; if a lesson is already running when it connects, it opens on that lesson instead
   const userMoved = useRef(false);
   const go = (v: View) => {
@@ -225,7 +227,7 @@ export function App() {
           break;
         case "snapshot_req":
           board.current
-            ?.snapshot(m.frameId)
+            ?.snapshot(m.frameId, m.region)
             .then((png) => conn.current?.send({ t: "snapshot", reqId: m.reqId, pngBase64: png }))
             .catch((e: Error) => conn.current?.send({ t: "snapshot", reqId: m.reqId, error: e.message }));
           break;
@@ -250,6 +252,10 @@ export function App() {
     const courseSlug = view.k === "course" || view.k === "review" ? view.slug : undefined;
     conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined, courseSlug });
     setTopic("");
+    go({ k: "lesson" });
+  };
+  const continuePractice = (slug: string, id: string) => {
+    if (lessonInfo?.sessionId !== id) conn.current?.send({ t: "resume", course: slug, sessionId: id });
     go({ k: "lesson" });
   };
   const startInCourse = (slug: string, t: string, session?: SessionRequest) => {
@@ -338,11 +344,22 @@ export function App() {
           }
           hasTask={taskFrame !== null}
           answerLabel={answerLabel}
-          onSend={(text) => conn.current?.send({ t: "user", text })}
+          onSend={(text, answer) => {
+            if (answer) {
+              lastWasCheck.current = true;
+              lastCheckAt.current = Date.now();
+            }
+            conn.current?.send({ t: "user", text, answer: answer || undefined });
+          }}
+          inLesson={!!lessonInfo}
+          onMySpace={() => conn.current?.send({ t: "my_space" })}
           onAction={(action, confidence, answer) => {
             lastWasCheck.current = action === "check";
             setWait(null);
-            conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer });
+            // without a task frame, the tutor looks at what was written on the board since the last check
+            const region = action === "check" && !taskFrame ? (board.current?.workRegion(lastCheckAt.current) ?? undefined) : undefined;
+            if (action === "check") lastCheckAt.current = Date.now();
+            conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer, region });
           }}
           waitCard={
             wait && (
@@ -399,6 +416,7 @@ export function App() {
                 onStart={(t) => startInCourse(view.slug, t)}
                 onStartSession={(s) => startInCourse(view.slug, s.topics.join(", "), s)}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
+                onContinue={(id) => continuePractice(view.slug, id)}
               />
             )}
             {view.k === "review" && (
@@ -407,6 +425,7 @@ export function App() {
                 sessionId={view.id}
                 onBack={() => go({ k: "course", slug: view.slug })}
                 onPractiseAgain={(t) => startInCourse(view.slug, t)}
+                onContinue={() => continuePractice(view.slug, view.id)}
               />
             )}
           </div>

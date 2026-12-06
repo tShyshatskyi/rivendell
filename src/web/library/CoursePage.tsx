@@ -14,6 +14,7 @@ export function CoursePage(props: {
   onStart(topic: string): void;
   onStartSession(s: SessionRequest): void;
   onReview(sessionId: string): void;
+  onContinue(sessionId: string): void;
 }) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -232,12 +233,15 @@ export function CoursePage(props: {
                 <div>
                   <div className="topic-title">{s.topic}</div>
                   <div className="topic-meta">
-                    {practiceDate(s.started)} · {durationText(s.started, s.updated)}
+                    {practiceDate(s.started)} · {durationText(s.started, s.updated, s.pausedMs)}
                     {s.checks > 0 && ` · ${s.correct}/${s.checks} checks correct`}
                   </div>
                 </div>
                 <button type="button" onClick={() => props.onReview(s.id)}>
                   Review
+                </button>
+                <button type="button" className="primary" onClick={() => props.onContinue(s.id)} title="Pick up where you stopped: same board, conversation and plan">
+                  Continue
                 </button>
               </li>
             ))}

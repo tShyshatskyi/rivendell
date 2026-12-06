@@ -77,8 +77,9 @@ describe("board MCP tools", () => {
     await call(client, "board_plot", { spec });
     await call(client, "board_plot", { spec });
     const frames = browser.ops.filter((o) => o.op === "frame");
-    expect(frames.length).toBe(2);
-    expect(frames[1].op === "frame" && frames[1].h).toBeGreaterThan(900);
+    const last = frames.at(-1)!;
+    expect(frames.length).toBeGreaterThanOrEqual(2);
+    expect(last.op === "frame" && last.h).toBeGreaterThanOrEqual(40 + 600 + 40 + 600 + 40); // two plots, one under the other
   });
 
   it("board_plot with a bad expression errors and draws nothing", async () => {

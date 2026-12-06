@@ -79,6 +79,30 @@ export function shapesToMermaid(
   return lines.join("\n");
 }
 
+const geometry = (f: Frame) => `${f.x},${f.y},${f.w},${f.h}`;
+const frameOpOf = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
+
+/** ops, preceded by the layout's pending moves and the frames whose size or place changed. */
+export function withLayout(hub: Pick<BoardHub, "layout" | "sentFrames">, ops: BoardOp[]): BoardOp[] {
+  const sent = hub.sentFrames;
+  const before: BoardOp[] = [...hub.layout.takeShifts()];
+  for (const op of ops) if (op.op === "frame") sent.set(op.id, `${op.x},${op.y},${op.w},${op.h}`);
+  for (const f of hub.layout.all()) {
+    if (sent.has(f.id) && sent.get(f.id) !== geometry(f)) {
+      before.push(frameOpOf(f));
+      sent.set(f.id, geometry(f));
+    }
+  }
+  // a frame op in ops was made before its content grew it: send its final size
+  const after = ops.map((op) => {
+    if (op.op !== "frame") return op;
+    const f = hub.layout.get(op.id);
+    if (f) sent.set(f.id, geometry(f));
+    return f ? frameOpOf(f) : op;
+  });
+  return [...before, ...after];
+}
+
 export function registerBoardTools(server: McpServer, hub: BoardHub): void {
   const L = hub.layout;
 
@@ -96,24 +120,11 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     return f;
   }
 
-  const frameOp = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
+  const frameOp = frameOpOf;
 
-  /** Apply ops, first resizing any frame whose content grew past what the browser has. */
+  /** Apply ops, first repeating the layout's moves and resizing every frame that changed since the browser saw it. */
   async function send(ops: BoardOp[]): Promise<void> {
-    const sent = hub.sentFrameHeights;
-    const resize: BoardOp[] = [];
-    for (const op of ops) {
-      if (op.op === "frame") {
-        sent.set(op.id, op.h);
-        continue;
-      }
-      const f = L.get(op.frameId);
-      if (f && sent.has(f.id) && sent.get(f.id) !== f.h && !resize.some((r) => r.op === "frame" && r.id === f.id)) {
-        resize.push(frameOp(f));
-        sent.set(f.id, f.h);
-      }
-    }
-    await hub.apply([...resize, ...ops]);
+    await hub.apply(withLayout(hub, ops));
   }
 
   async function addImage(frame: Frame, svg: string, w: number, h: number) {
@@ -283,13 +294,18 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_snapshot",
     {
       description:
-        "See a frame as an image: the student's handwriting and drawings plus anything already there. Use it to check the student's work. Defaults to the most recent task frame.",
+        "See a frame as an image: the student's handwriting and drawings plus anything already there. Use it to check the student's work. Defaults to the most recent task frame. frameId \"work\": what the student wrote outside a task frame since the last check (after a [CHECK work …]).",
       inputSchema: { frameId: frameIdArg },
     },
     ({ frameId }) =>
       guarded(async () => {
         if (!hub.connected) throw new Error("Board not open: the Rivendell window is not connected.");
-        const f = frameId ? L.get(frameId) : (L.latest("task") ?? L.latest());
+        if (frameId === "work") {
+          if (!hub.workRegion) throw new Error("The student has not written anything new outside task frames.");
+          const png = await hub.snapshot("work", hub.workRegion);
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+        }
+        const f = frameId ? L.get(frameId) : ([...L.all()].reverse().find((x) => x.kind === "task" || x.kind === "space") ?? L.latest());
         if (!f) throw new Error("There are no frames on the board yet.");
         const png = await hub.snapshot(f.id);
         return { content: [{ type: "image", data: png, mimeType: "image/png" }] };

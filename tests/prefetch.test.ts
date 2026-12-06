@@ -47,17 +47,18 @@ describe("shiftPacket", () => {
         { op: "mermaid", frameId: "p1-f1", code: "flowchart LR", x: 50, y: 60 },
         { op: "pdf", frameId: "p1-f1", id: "s", url: "/m", page: 1, x: 60, y: 70, w: 5, h: 5 },
         { op: "focus", frameId: "p1-f1" },
+        { op: "shift", fromY: 300, dy: 50 },
       ],
       frames: new FrameLayout({ idPrefix: "p1-" }).all().slice(),
       chat: "c",
     };
     const s = shiftPacket(p, 3200);
-    const xs = s.ops.map((o) => ("x" in o ? o.x : null));
-    expect(xs).toEqual([3200, null, 3240, 3250, 3260, null]);
-    const sk = (s.ops[1] as { skeleton: { x: number; points?: number[][] }[] }).skeleton;
-    expect(sk.map((e) => e.x)).toEqual([3240, 3210]);
+    const ys = s.ops.map((o) => ("y" in o ? o.y : "fromY" in o ? o.fromY : null));
+    expect(ys).toEqual([3200, null, 3300, 3260, 3270, null, 3500]);
+    const sk = (s.ops[1] as { skeleton: { y: number; points?: number[][] }[] }).skeleton;
+    expect(sk.map((e) => e.y)).toEqual([3240, 3205]);
     expect(sk[1].points).toEqual([[0, 0], [5, 5]]); // relative points untouched
-    expect((p.ops[0] as { x: number }).x).toBe(0); // original not mutated
+    expect((p.ops[0] as { y: number }).y).toBe(0); // original not mutated
   });
 });
 
@@ -68,10 +69,11 @@ describe("FrameLayout import", () => {
     const prep = new FrameLayout({ idPrefix: "p1-" });
     prep.newFrame("explain", "b");
     prep.newFrame("task", "c");
-    const dx = main.nextFrameX;
-    main.importFrames(prep.all().map((f) => ({ ...f, x: f.x + dx })));
-    expect(main.get("p1-f2")?.x).toBe(dx + 1600);
-    expect(main.newFrame("explain", "d").x).toBe(dx + 3200);
+    const dy = main.nextFrameY;
+    main.importFrames(prep.all().map((f) => ({ ...f, y: f.y + dy })));
+    const c = main.get("p1-f2")!;
+    expect(c.y).toBe(dy + prep.get("p1-f2")!.y);
+    expect(main.newFrame("explain", "d").y).toBe(c.y + c.h + 200);
     expect(main.newFrame("explain", "e").id).toBe("f3"); // own ids keep counting, no clash with p1-
   });
 });

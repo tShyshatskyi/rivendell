@@ -78,3 +78,29 @@ describe("a recorded lesson", () => {
     expect(JSON.parse(readFileSync(path.join(r.dir, "meta.json"), "utf8")).hasBoard).toBe(false);
   });
 });
+
+describe("continuing a recorded lesson", () => {
+  it("appends to the same record and leaves the break out of its length", async () => {
+    const { activeMs } = await import("../src/server/courses");
+    upsertCourse("macro", "Macro");
+    let now = new Date("2026-12-06T15:00:00Z");
+    const r = new SessionRecorder("macro", "IS-LM", () => now);
+    r.add({ kind: "user", text: "first day" });
+    now = new Date("2026-12-06T15:30:00Z");
+    r.add({ kind: "user", text: "still first day" });
+    r.flush();
+
+    now = new Date("2026-12-08T10:00:00Z");
+    const again = SessionRecorder.resume("macro", r.meta.id, () => now)!;
+    expect(again.meta.id).toBe(r.meta.id);
+    now = new Date("2026-12-08T10:20:00Z");
+    again.add({ kind: "user", text: "two days later" });
+    again.flush();
+
+    const saved = readSession("macro", r.meta.id)!;
+    expect(saved.chat.map((e) => (e as { text: string }).text)).toEqual(["first day", "still first day", "two days later"]);
+    expect(saved.meta.messages).toBe(3);
+    expect(activeMs(saved.meta)).toBe(50 * 60_000); // 30 min + 20 min
+    expect(SessionRecorder.resume("macro", "2026-01-01-0000-dead")).toBeNull();
+  });
+});

@@ -9,11 +9,12 @@ import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg, SessionRequ
 import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
 import { registerPlanTools } from "./mcp/planTools";
-import { PlanStore, sessionRequestOk } from "./plan";
+import { PlanStore, planText, sessionRequestOk } from "./plan";
 import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
-import { buildActionPrompt, loadSystemPrompt, startPrompt } from "./tutor/messages";
+import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "./tutor/messages";
+import { withLayout } from "./mcp/tools";
 import { ensureCourse, libraryRoot, slugify } from "./library";
 import { DeviceStore, type Device } from "./devices";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
@@ -182,12 +183,12 @@ export async function startServer(
     prefetcher.start(transcriptOf(chatLog), titles);
   }
   async function playPacket(p: Packet) {
-    const shifted = shiftPacket(p, hub.layout.nextFrameX);
+    const shifted = shiftPacket(p, hub.layout.nextFrameY);
     const first = shifted.frames.find((f) => f.kind === "explain") ?? shifted.frames[0];
     const ops: BoardOp[] = shifted.ops.filter((o) => o.op !== "focus");
     if (first) ops.push({ op: "focus", frameId: first.id });
     hub.layout.importFrames(shifted.frames);
-    for (const f of shifted.frames) hub.sentFrameHeights.set(f.id, f.h);
+    for (const f of shifted.frames) hub.sentFrames.set(f.id, `${f.x},${f.y},${f.w},${f.h}`);
     if (p.taskFrameId && p.answer) hub.answers.set(p.taskFrameId, p.answer);
     try {
       await hub.apply(ops);
@@ -268,7 +269,17 @@ export async function startServer(
     return kseCourse && root ? (listCourses(root).find((c) => c.name === kseCourse)?.dir ?? null) : null;
   };
 
-  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest) {
+  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest, resume?: { slug: string; id: string }) {
+    // continuing a saved practice: its record, board, chat and plan come back
+    const saved = resume ? readSession(resume.slug, resume.id) : null;
+    if (resume && !saved) {
+      pushChat({ kind: "error", text: "That practice couldn't be found any more." });
+      return;
+    }
+    if (resume) {
+      courseSlug = resume.slug;
+      newTopic = saved!.meta.topic;
+    }
     lastSession = session;
     planStore.plan = null; // the old lesson keeps its saved plan
     send({ t: "plan", plan: null });
@@ -292,8 +303,8 @@ export async function startServer(
     upsertCourse(slug, title, course?.name);
     addTopic(slug, newTopic);
     recorder?.flush();
-    const rec = new SessionRecorder(slug, newTopic, undefined, (e) => process.stderr.write(`[library] could not save the lesson: ${e}
-`));
+    const onSaveError = (e: unknown) => process.stderr.write(`[library] could not save the lesson: ${e}\n`);
+    const rec = (resume && SessionRecorder.resume(resume.slug, resume.id, undefined, onSaveError)) || new SessionRecorder(slug, newTopic, undefined, onSaveError);
     recorder = rec;
     recentRecorders.unshift(rec);
     recentRecorders.length = Math.min(recentRecorders.length, 3);
@@ -304,6 +315,34 @@ export async function startServer(
     entMsg = { t: "ent", stage: ent.state.stage, awayDays: ent.awayDays };
     send(entMsg);
     send(lessonMsg);
+    let resumeText: string | null = null;
+    if (saved) {
+      chatLog = [...saved.chat];
+      for (const e of chatLog) send({ t: "chat", event: e });
+      const board = saved.board as { elements?: { id: string; type: string; isDeleted?: boolean; x: number; y: number; width: number; height: number; name?: string }[]; files?: Record<string, unknown> } | null;
+      const frames = (board?.elements ?? []).filter((e) => e.type === "frame" && !e.isDeleted).sort((a, b) => a.y - b.y || a.x - b.x);
+      hub.layout.importFrames(
+        frames.map((f) => ({ id: f.id, kind: (f.name ?? "").startsWith("Feedback") ? "feedback" : "explain", title: f.name ?? "", x: f.x, y: f.y, w: f.width, h: f.height })),
+      );
+      for (const f of hub.layout.all()) hub.sentFrames.set(f.id, `${f.x},${f.y},${f.w},${f.h}`);
+      if (board?.elements?.length) {
+        await hub.apply([{ op: "load", elements: board.elements, files: board.files ?? {} }]).catch((e: Error) => pushChat({ kind: "error", text: `Couldn't put the saved board back: ${e.message}` }));
+      }
+      if (saved.plan) {
+        // the break doesn't count as time used
+        const gap = Math.max(0, Date.now() - Date.parse(saved.meta.updated));
+        planStore.plan = { ...saved.plan, started: new Date(Date.parse(saved.plan.started) + gap).toISOString() };
+        send({ t: "plan", plan: planStore.plan });
+      }
+      resumeText = resumePrompt({
+        topic: newTopic,
+        when: new Date(saved.meta.started).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+        transcript: transcriptOf(chatLog),
+        frames: frames.map((f) => f.name ?? f.id),
+        plan: planStore.plan ? planText(planStore.plan) : undefined,
+        course: course?.name,
+      });
+    }
     lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
     if (opts.startAgent === false) return;
     const cwd = workspace;
@@ -332,7 +371,7 @@ export async function startServer(
       const topicSources = (libCourse?.topics ?? [])
         .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
         .map((t) => ({ topic: t.title, sources: t.sources! }));
-      await a.send(startPrompt(newTopic, course?.name, session, topicSources));
+      await a.send(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources));
     } catch {
       /* status + chat error already emitted */
     }
@@ -346,6 +385,11 @@ export async function startServer(
         return;
       case "start":
         if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined);
+        return;
+      case "resume":
+        // already running: just show it
+        if (recorder?.meta.id === m.sessionId && lessonMsg) send(lessonMsg);
+        else if (isCourseSlug(m.course) && isSessionId(m.sessionId)) void startLesson("", undefined, undefined, undefined, { slug: m.course, id: m.sessionId });
         return;
       case "restart":
         if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession);
@@ -367,9 +411,20 @@ export async function startServer(
       case "user":
         if (!m.text.trim()) return;
         pushChat({ kind: "user", text: m.text });
-        if (agent) void agent.send(withGuess(m.text));
+        if (m.answer) recorder?.check();
+        if (agent) void agent.send(withGuess(m.answer ? answerPrompt(m.text) : m.text));
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
+      case "my_space": {
+        // a frame of the student's own, under everything: they explain their thinking there, then press Check
+        if (!lessonMsg) return;
+        const f = hub.layout.newFrame("space", "My space: explain your thinking");
+        void hub
+          .apply(withLayout(hub, [{ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h }, { op: "focus", frameId: f.id }]))
+          .then(() => send({ t: "task", frameId: f.id }))
+          .catch((e: Error) => pushChat({ kind: "error", text: `Couldn't open your space: ${e.message}` }));
+        return;
+      }
       case "action": {
         if (m.action === "next") {
           const packet = prefetcher.take();
@@ -392,7 +447,9 @@ export async function startServer(
           }
         }
         if (m.action === "check") recorder?.check();
-        const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick });
+        const space = !!m.frameId && hub.layout.get(m.frameId)?.kind === "space";
+        if (m.action === "check" && !m.frameId) hub.workRegion = m.region ?? null;
+        const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick, space, work: !!m.region });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
         if (agent) void agent.send(withGuess(prompt));

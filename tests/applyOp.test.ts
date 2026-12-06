@@ -80,3 +80,53 @@ describe("elementsInFrame", () => {
     expect(ids.sort()).toEqual(["a", "c", "f1"]);
   });
 });
+
+describe("the tutor's drawings vs the student's", () => {
+  it("marks and locks everything the tutor puts on the board", async () => {
+    const s = await applyOps(
+      empty,
+      [frameOp, { op: "elements", frameId: "f1", skeleton: [{ type: "text", x: 40, y: 40, text: "hi" }] }, { op: "image", frameId: "f1", id: "i", svg: "<svg/>", x: 0, y: 0, w: 1, h: 1 }],
+      deps,
+    );
+    for (const e of s.elements) expect(e).toMatchObject({ locked: true, customData: { tutor: true } });
+  });
+
+  it("moves everything at or below a line down, the student's strokes included", async () => {
+    const scene: Scene = {
+      elements: [
+        { id: "a", type: "frame", x: 0, y: 0, width: 10, height: 100, isDeleted: false },
+        { id: "b", type: "frame", x: 0, y: 300, width: 10, height: 100, isDeleted: false },
+        { id: "pen", type: "freedraw", x: 5, y: 320, width: 10, height: 10, isDeleted: false },
+        { id: "pen-above", type: "freedraw", x: 5, y: 50, width: 10, height: 10, isDeleted: false },
+      ],
+      files: {},
+    };
+    const s = await applyOps(scene, [{ op: "shift", fromY: 300, dy: 120 }], deps);
+    expect(s.elements.map((e) => e.y)).toEqual([0, 420, 440, 50]);
+  });
+
+  it("loads a saved scene in place of the board", async () => {
+    const s = await applyOps(
+      { elements: [{ id: "old", type: "text", x: 0, y: 0, width: 1, height: 1, isDeleted: false }], files: {} },
+      [{ op: "load", elements: [{ id: "saved", type: "freedraw", x: 1, y: 2, width: 3, height: 4, isDeleted: false }], files: { f: { id: "f", dataURL: "d", mimeType: "image/png", created: 1 } } }],
+      deps,
+    );
+    expect(s.elements.map((e) => [e.id, e.isDeleted])).toEqual([["old", true], ["saved", false]]);
+    expect(Object.keys(s.files)).toEqual(["f"]);
+  });
+});
+
+describe("a free check", () => {
+  it("finds what the student drew since the last check, and only that", async () => {
+    const { studentWorkRegion } = await import("../src/web/board/applyOp");
+    const els = [
+      { id: "t", type: "text", x: 0, y: 0, width: 500, height: 50, isDeleted: false, customData: { tutor: true }, updated: 900 },
+      { id: "old", type: "freedraw", x: 0, y: 0, width: 10, height: 10, isDeleted: false, updated: 100 },
+      { id: "p1", type: "freedraw", x: 100, y: 200, width: 50, height: 40, isDeleted: false, updated: 1000 },
+      { id: "p2", type: "freedraw", x: 300, y: 250, width: 20, height: 100, isDeleted: false, updated: 1200 },
+      { id: "gone", type: "freedraw", x: 900, y: 900, width: 9, height: 9, isDeleted: true, updated: 1300 },
+    ];
+    expect(studentWorkRegion(els, 500)).toEqual({ x: 100 - 60, y: 200 - 60, w: 220 + 120, h: 150 + 120 });
+    expect(studentWorkRegion(els, 2000)).toBeNull();
+  });
+});

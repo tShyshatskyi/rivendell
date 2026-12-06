@@ -24,27 +24,30 @@ export function prefetchEnabled(): boolean {
 }
 
 /** Move a packet drawn at x=0 to its real place on the student's board. */
-export function shiftPacket(p: Packet, dx: number): Packet {
+/** Move a packet drawn at the top of its own board down to its real place (below the student's frames). */
+export function shiftPacket(p: Packet, dy: number): Packet {
   const ops = p.ops.map((o): BoardOp => {
     switch (o.op) {
       case "frame":
       case "image":
       case "mermaid":
       case "pdf":
-        return { ...o, x: o.x + dx };
+        return { ...o, y: o.y + dy };
+      case "shift":
+        return { ...o, fromY: o.fromY + dy };
       case "elements":
         return {
           ...o,
           skeleton: o.skeleton.map((e) => {
-            const el = e as { x?: unknown };
-            return typeof el.x === "number" ? { ...(e as object), x: el.x + dx } : e;
+            const el = e as { y?: unknown };
+            return typeof el.y === "number" ? { ...(e as object), y: el.y + dy } : e;
           }),
         };
       default:
         return o;
     }
   });
-  return { ...p, ops, frames: p.frames.map((f) => ({ ...f, x: f.x + dx })) };
+  return { ...p, ops, frames: p.frames.map((f) => ({ ...f, y: f.y + dy })) };
 }
 
 /** The lesson so far as plain dialogue (tool calls left out), keeping the most recent part. */

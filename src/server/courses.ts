@@ -23,7 +23,14 @@ export type SessionMeta = {
   checks: number;
   correct: number;
   hasBoard: boolean;
+  /** Breaks between sittings of a continued practice (ms), left out of its length. */
+  pausedMs?: number;
 };
+
+/** How long a practice really took: its span minus the breaks. */
+export const activeMs = (m: Pick<SessionMeta, "started" | "updated" | "pausedMs">) =>
+  Math.max(0, Date.parse(m.updated) - Date.parse(m.started) - (m.pausedMs ?? 0));
+
 export type CourseSummary = {
   slug: string;
   title: string;
@@ -274,10 +281,25 @@ export class SessionRecorder {
     topic: string,
     private now: () => Date = () => new Date(),
     private onError: (e: unknown) => void = () => {},
+    resumed?: { meta: SessionMeta; chat: ChatEvent[] },
   ) {
     const t = this.now();
-    this.meta = { id: newSessionId(t), course: slug, topic, started: t.toISOString(), updated: t.toISOString(), messages: 0, checks: 0, correct: 0, hasBoard: false };
+    if (resumed) {
+      // the time since the last sitting is a break, not practice
+      const gap = Math.max(0, t.getTime() - Date.parse(resumed.meta.updated));
+      this.meta = { ...resumed.meta, pausedMs: (resumed.meta.pausedMs ?? 0) + gap, updated: t.toISOString() };
+      this.chat = [...resumed.chat];
+    } else {
+      this.meta = { id: newSessionId(t), course: slug, topic, started: t.toISOString(), updated: t.toISOString(), messages: 0, checks: 0, correct: 0, hasBoard: false };
+    }
     this.flush();
+  }
+
+  /** Continue a saved practice: new chat and board go into the same record. */
+  static resume(slug: string, id: string, now: () => Date = () => new Date(), onError?: (e: unknown) => void): SessionRecorder | null {
+    const s = readSession(slug, id);
+    if (!s) return null;
+    return new SessionRecorder(slug, s.meta.topic, now, onError, { meta: s.meta, chat: s.chat });
   }
 
   get dir(): string {

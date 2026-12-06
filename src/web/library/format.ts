@@ -9,8 +9,8 @@ export function lastStudiedText(iso: string | null, now = new Date()): string {
   return n <= 0 ? "studied today" : n === 1 ? "studied yesterday" : `studied ${n} days ago`;
 }
 
-export function durationText(startIso: string, endIso: string): string {
-  const min = Math.round((Date.parse(endIso) - Date.parse(startIso)) / 60_000);
+export function durationText(startIso: string, endIso: string, pausedMs = 0): string {
+  const min = Math.round((Date.parse(endIso) - Date.parse(startIso) - pausedMs) / 60_000);
   if (min < 1) return "under a minute";
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${min % 60} min`;

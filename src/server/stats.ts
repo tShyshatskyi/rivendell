@@ -1,5 +1,5 @@
 // The few numbers on Home, computed from the saved sessions and flashcards.
-import type { SessionMeta } from "./courses";
+import { activeMs, type SessionMeta } from "./courses";
 
 export type HomeStats = {
   streak: number;
@@ -27,7 +27,8 @@ function weekday(t: number, timeZone?: string): number {
 
 export function computeStats(sessions: SessionMeta[], cards: { grades: string[] }[], now: Date, timeZone?: string): HomeStats {
   const t = now.getTime();
-  const days = new Set(sessions.map((s) => dayKey(Date.parse(s.started), timeZone)));
+  // a practice continued on a later day counts for that day too
+  const days = new Set(sessions.flatMap((s) => [dayKey(Date.parse(s.started), timeZone), dayKey(Date.parse(s.updated), timeZone)]));
   // a streak still counts in the morning, before today's lesson
   let cursor = days.has(dayKey(t, timeZone)) ? t : t - DAY;
   let streak = 0;
@@ -38,7 +39,7 @@ export function computeStats(sessions: SessionMeta[], cards: { grades: string[] 
 
   const weekStart = dayKey(t - weekday(t, timeZone) * DAY, timeZone);
   const thisWeek = sessions.filter((s) => dayKey(Date.parse(s.started), timeZone) >= weekStart);
-  const minutes = thisWeek.reduce((m, s) => m + Math.min(SESSION_CAP_MIN, Math.max(0, (Date.parse(s.updated) - Date.parse(s.started)) / 60_000)), 0);
+  const minutes = thisWeek.reduce((m, s) => m + Math.min(SESSION_CAP_MIN, activeMs(s) / 60_000), 0);
 
   const recent = sessions.filter((s) => t - Date.parse(s.started) <= 30 * DAY);
   const checks = recent.reduce((n, s) => n + s.checks, 0);

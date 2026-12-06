@@ -1,6 +1,7 @@
-// Decides where frames and their content go on the infinite board,
-// so the agent never has to think in coordinates.
-import type { FrameKind } from "../shared/protocol";
+// Decides where frames and their content go on the infinite board, so the agent never has to think in coordinates.
+// Frames stack top to bottom like a notebook; feedback sits to the right of its task. Each frame is as big as
+// what it holds (a task also gets room to write). When an earlier frame grows, everything below moves down.
+import type { BoardOp, FrameKind } from "../shared/protocol";
 
 export type Frame = {
   id: string;
@@ -15,60 +16,73 @@ export type Frame = {
   cx: number;
   cy: number;
   rowH: number;
+  /** Right edge of the content so far (relative to the frame). */
+  right: number;
 };
 
-export const FRAME_W = 1400;
-export const FRAME_H = 900;
-const GAP = 200;
+/** Content wraps at this width. */
+export const FLOW_W = 1400;
+export const GAP = 200;
+/** Empty room below a task's content, for the student's handwriting. */
+export const WRITE_SPACE = 450;
 const PAD = 40;
+const MIN_W: Record<FrameKind, number> = { explain: 700, task: 1100, space: 1100, feedback: 700 };
+const MIN_H = 160;
+const writeRoom = (k: FrameKind) => (k === "task" || k === "space" ? WRITE_SPACE : 0);
+
+export type FrameInit = Pick<Frame, "id" | "kind" | "title" | "x" | "y" | "w" | "h"> & Partial<Frame>;
+type ShiftOp = Extract<BoardOp, { op: "shift" }>;
 
 export class FrameLayout {
   private frames: Frame[] = [];
-  private nextX = 0;
   private seq = 0;
   private prefix: string;
+  private shifts: ShiftOp[] = [];
 
   constructor(opts: { idPrefix?: string } = {}) {
     this.prefix = opts.idPrefix ?? "";
   }
 
-  /** x where the next new frame will go. */
-  get nextFrameX(): number {
-    return this.nextX;
+  /** y where the next new frame will go: below everything. */
+  get nextFrameY(): number {
+    return this.frames.length ? Math.max(...this.frames.map((f) => f.y + f.h)) + GAP : 0;
   }
 
-  /** Adopt frames made elsewhere (a prepared packet, already shifted into place). */
-  importFrames(frames: Frame[]): void {
+  /**
+   * Adopt frames made elsewhere: a prepared packet (already moved into place), or the frames of a saved board when a
+   * practice continues (those are treated as full: new content goes into new frames below them).
+   */
+  importFrames(frames: FrameInit[]): void {
+    const own = new RegExp(`^${this.prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}f(\\d+)$`);
     for (const f of frames) {
-      this.frames.push({ ...f });
-      this.nextX = Math.max(this.nextX, f.x + f.w + GAP);
+      this.frames.push({ cx: PAD, cy: f.h, rowH: 0, right: f.w - PAD, ...f });
+      const m = own.exec(f.id);
+      if (m) this.seq = Math.max(this.seq, Number(m[1]));
     }
   }
 
   newFrame(kind: FrameKind, title: string): Frame {
-    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: this.nextX, y: 0, w: FRAME_W, h: FRAME_H, cx: PAD, cy: PAD, rowH: 0 };
-    this.nextX += FRAME_W + GAP;
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: 0, y: this.nextFrameY, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
+    this.fit(f);
     this.frames.push(f);
     return f;
   }
 
-  /** The feedback frame that sits directly under a task frame (created on first use). */
+  /** The feedback frame to the right of a task frame (created on first use). */
   feedbackFor(taskId: string): Frame {
     const existing = this.frames.find((f) => f.kind === "feedback" && f.forTask === taskId);
     if (existing) return existing;
     const t = this.mustGet(taskId);
-    const f: Frame = {
-      id: `${this.prefix}f${++this.seq}`, kind: "feedback", title: `Feedback: ${t.title}`, forTask: taskId,
-      x: t.x, y: t.y + t.h + GAP, w: FRAME_W, h: 500, cx: PAD, cy: PAD, rowH: 0,
-    };
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "feedback", title: `Feedback: ${t.title}`, forTask: taskId, x: t.x + t.w + GAP, y: t.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
     this.frames.push(f);
+    this.fit(f);
     return f;
   }
 
   /** Reserve a w×h box inside a frame; returns its absolute top-left corner. */
   place(frameId: string, w: number, h: number): { x: number; y: number } {
     const f = this.mustGet(frameId);
-    if (f.cx > PAD && f.cx + w > f.w - PAD) {
+    if (f.cx > PAD && f.cx + w > FLOW_W - PAD) {
       f.cx = PAD;
       f.cy += f.rowH + PAD;
       f.rowH = 0;
@@ -76,7 +90,8 @@ export class FrameLayout {
     const pos = { x: f.x + f.cx, y: f.y + f.cy };
     f.cx += w + PAD;
     f.rowH = Math.max(f.rowH, h);
-    f.h = Math.max(f.h, f.cy + f.rowH + PAD);
+    f.right = Math.max(f.right, f.cx - PAD);
+    this.fit(f);
     return pos;
   }
 
@@ -99,7 +114,20 @@ export class FrameLayout {
 
   clear(): void {
     this.frames = [];
-    this.nextX = 0;
+    this.seq = 0;
+    this.shifts = [];
+  }
+
+  /** The moves made since the last call, for the browser to repeat (before any resized frame or new content). */
+  takeShifts(): ShiftOp[] {
+    const out: ShiftOp[] = [];
+    for (const s of this.shifts.splice(0)) {
+      const last = out[out.length - 1];
+      // the same frames moved again: one move covers both
+      if (last && s.fromY === last.fromY + last.dy) last.dy += s.dy;
+      else out.push({ ...s });
+    }
+    return out;
   }
 
   get(frameId: string): Frame | undefined {
@@ -115,6 +143,22 @@ export class FrameLayout {
 
   all(): readonly Frame[] {
     return this.frames;
+  }
+
+  /** Size a frame to its content, then make room below its row if it grew. Frames only grow. */
+  private fit(f: Frame): void {
+    const contentBottom = f.rowH ? f.cy + f.rowH + PAD : f.cy;
+    f.w = Math.max(f.w, MIN_W[f.kind], f.right + PAD);
+    f.h = Math.max(f.h, MIN_H, contentBottom + writeRoom(f.kind));
+    // a row is a frame and whatever sits beside it (a task and its feedback)
+    const rowBottom = Math.max(...this.frames.filter((o) => o.y === f.y).map((o) => o.y + o.h), f.y + f.h);
+    const below = this.frames.filter((o) => o.y > f.y);
+    if (!below.length) return;
+    const firstY = Math.min(...below.map((o) => o.y));
+    const dy = rowBottom + GAP - firstY;
+    if (dy <= 0) return;
+    for (const o of below) o.y += dy;
+    this.shifts.push({ op: "shift", fromY: firstY, dy });
   }
 
   private mustGet(frameId: string): Frame {

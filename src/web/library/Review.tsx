@@ -6,7 +6,7 @@ import { api, type Practice } from "./api";
 import { durationText, practiceDate } from "./format";
 import { PlanPanel } from "../plan/PlanPanel";
 
-export function Review(props: { slug: string; sessionId: string; onBack(): void; onPractiseAgain(topic: string): void }) {
+export function Review(props: { slug: string; sessionId: string; onBack(): void; onPractiseAgain(topic: string): void; onContinue(): void }) {
   const [p, setP] = useState<Practice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [planFolded, setPlanFolded] = useState(true);
@@ -29,13 +29,18 @@ export function Review(props: { slug: string; sessionId: string; onBack(): void;
           <>
             <h2 className="review-title">{p.meta.topic}</h2>
             <p className="hint">
-              {practiceDate(p.meta.started)} · {durationText(p.meta.started, p.meta.updated)}
+              {practiceDate(p.meta.started)} · {durationText(p.meta.started, p.meta.updated, p.meta.pausedMs)}
               {p.meta.checks > 0 && ` · ${p.meta.correct}/${p.meta.checks} checks correct`}
             </p>
             {p.plan && <PlanPanel plan={p.plan} collapsed={planFolded} onToggle={() => setPlanFolded((f) => !f)} live={false} />}
-            <button type="button" className="primary" onClick={() => props.onPractiseAgain(p.meta.topic)}>
-              Practise this topic again
-            </button>
+            <div className="review-actions">
+              <button type="button" className="primary" onClick={props.onContinue} title="Pick up where you stopped: same board, conversation and plan">
+                Continue this practice
+              </button>
+              <button type="button" onClick={() => props.onPractiseAgain(p.meta.topic)} title="A new lesson on the same topic, from a clean board">
+                Start over
+              </button>
+            </div>
             <div className="review-chat">
               {items.map((it, i) =>
                 it.kind === "agent" ? (

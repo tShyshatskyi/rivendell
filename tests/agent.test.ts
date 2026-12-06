@@ -5,7 +5,7 @@ import path from "node:path";
 import { decidePermission } from "../src/server/agent/permissions";
 import { toChatEvents } from "../src/server/agent/events";
 import { AgentSession } from "../src/server/agent/session";
-import { buildActionPrompt, loadSystemPrompt, startPrompt } from "../src/server/tutor/messages";
+import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "../src/server/tutor/messages";
 import { ensureCourse, slugify } from "../src/server/library";
 
 describe("decidePermission", () => {
@@ -71,9 +71,37 @@ describe("buildActionPrompt", () => {
     expect(buildActionPrompt("disagree", {})).toBe("[DISAGREE] I think your grading is wrong. Re-check carefully against the reference solution.");
     expect(buildActionPrompt("next", {})).toBe("[NEXT] Move on to the next step of the lesson.");
   });
+  it("asks for the right kind of check: own space, free work on the board, or the last answer in chat", () => {
+    expect(buildActionPrompt("check", { frameId: "f4", confidence: 2, space: true })).toBe(
+      "[CHECK frame=f4 own-space confidence=2/4] I explained my thinking in my own space. Take a board_snapshot of that frame and judge my reasoning.",
+    );
+    expect(buildActionPrompt("check", { confidence: 3, work: true })).toBe(
+      '[CHECK work confidence=3/4] I wrote my thinking on the board. Take board_snapshot with frameId "work" and judge it.',
+    );
+    expect(buildActionPrompt("check", { confidence: 1 })).toBe("[CHECK chat confidence=1/4] Judge my last answer in our conversation.");
+    expect(answerPrompt("Because MPC < 1, each round adds less.")).toBe("[ANSWER] Because MPC < 1, each round adds less.");
+  });
+  it("tells the tutor how to continue a saved practice", () => {
+    const p = resumePrompt({
+      topic: "IS-LM",
+      when: "6 Dec",
+      transcript: "Tutor: The IS curve slopes down.\nStudent: why?",
+      frames: ["IS curve: goods market", "Try it: shift IS"],
+      plan: "Plan (30 min, 12 min in):\n1. ✓ [warmup] Warm-up — 5 min\n2. ▶ [explain] IS curve — 10 min",
+      course: "Macro KSE",
+    });
+    expect(p).toContain("continuing");
+    expect(p).toContain("6 Dec");
+    expect(p).toContain("Student: why?");
+    expect(p).toContain("- Try it: shift IS");
+    expect(p).toContain("▶ [explain] IS curve");
+    expect(p).toContain("Do not redraw");
+    expect(p).toContain("materials_list");
+    expect(resumePrompt({ topic: "x", when: "y", transcript: "", frames: [] })).toContain("plan_set");
+  });
   it("system prompt covers the core rules", () => {
     const p = loadSystemPrompt();
-    for (const s of ["[CHECK", "[HINT]", "plan_set", "plan_done", "[TIME]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
+    for (const s of ["[CHECK", "[HINT]", "[ANSWER]", "own-space", "[CHECK work", "My space", "plan_set", "plan_done", "[TIME]", "board_plot", "board_snapshot", "hint ladder", "English mistakes", "board_slide", "answer key"]) expect(p).toContain(s);
   });
   it("start prompt mentions the linked course", () => {
     expect(startPrompt("IS-LM", "ECON202 Macro")).toContain('course "ECON202 Macro"');

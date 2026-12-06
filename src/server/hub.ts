@@ -1,6 +1,6 @@
 // BoardHub: the bridge between MCP tools (agent side) and the browser that owns the board.
 import { randomUUID } from "node:crypto";
-import type { BoardOp, ClientMsg, ServerMsg } from "../shared/protocol";
+import type { BoardOp, ClientMsg, Region, ServerMsg } from "../shared/protocol";
 import { FrameLayout } from "./layout";
 import { CardDeck } from "./cards";
 
@@ -16,15 +16,19 @@ export class BoardHub {
   readonly answers = new Map<string, { answer: string; label?: string }>();
   /** Called when a task frame opens, so the UI can offer an answer box. */
   onTask: ((frameId: string, answerLabel?: string) => void) | null = null;
-  /** Frame heights the browser currently has (to detect growth). */
-  readonly sentFrameHeights = new Map<string, number>();
+  /** Frame geometry ("x,y,w,h") the browser currently has, to send only what changed. */
+  readonly sentFrames = new Map<string, string>();
+
+  /** What the student drew since the last check, when they pressed Check without a task frame. */
+  workRegion: Region | null = null;
 
   /** Start a fresh board (new lesson). */
   reset(): void {
     this.layout.clear();
-    this.sentFrameHeights.clear();
+    this.sentFrames.clear();
     this.answers.clear();
     this.history = [];
+    this.workRegion = null;
   }
   private send: ((m: ServerMsg) => void) | null = null;
   private pending = new Map<string, Pending>();
@@ -58,8 +62,8 @@ export class BoardHub {
     this.history.push(...ops);
   }
 
-  async snapshot(frameId: string): Promise<string> {
-    return this.request((reqId) => ({ t: "snapshot_req", reqId, frameId }));
+  async snapshot(frameId: string, region?: Region): Promise<string> {
+    return this.request((reqId) => ({ t: "snapshot_req", reqId, frameId, ...(region ? { region } : {}) }));
   }
 
   receive(m: ClientMsg): void {

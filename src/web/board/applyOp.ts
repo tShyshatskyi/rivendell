@@ -23,9 +23,16 @@ export type ApplyDeps = {
   pdfPage(url: string, page: number): Promise<{ dataURL: string; width: number; height: number }>;
 };
 
+/** What the tutor draws is marked and locked: the eraser, selection and the student's undo leave it alone. */
+const TUTOR = { locked: true, customData: { tutor: true } };
+export const isTutorElement = (e: { [k: string]: unknown }) => !!(e.customData as { tutor?: boolean } | undefined)?.tutor;
+
 export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): Promise<Scene> {
+  const before = scene.elements.length;
   let elements = [...scene.elements];
-  const files = { ...scene.files };
+  let files = { ...scene.files };
+  /** ids of elements this batch loaded from a saved board: they keep their own lock state. */
+  const loaded = new Set<string>();
 
   for (const op of ops) {
     switch (op.op) {
@@ -69,11 +76,38 @@ export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): P
       case "clear":
         elements = elements.map((e) => (e.frameId === op.frameId ? { ...e, isDeleted: true } : e));
         break;
+      case "shift":
+        elements = elements.map((e) => (!e.isDeleted && e.y >= op.fromY ? { ...e, y: e.y + op.dy } : e));
+        break;
+      case "load":
+        elements = [...elements.map((e) => ({ ...e, isDeleted: true })), ...(op.elements as El[])];
+        for (const e of op.elements as El[]) loaded.add(e.id);
+        files = { ...(op.files as Record<string, FileData>) };
+        break;
       case "focus":
         break; // handled by the board component (camera only)
     }
   }
+  // everything new in this batch came from the tutor (frames resized in place keep their marks)
+  const old = new Set(scene.elements.slice(0, before).map((e) => e.id));
+  elements = elements.map((e) => (old.has(e.id) || loaded.has(e.id) || e.isDeleted ? e : { ...e, ...TUTOR }));
   return { elements, files };
+}
+
+/** The box around what the student drew or wrote since `since` (ms), with a margin; null if nothing. */
+export function studentWorkRegion(elements: readonly (El | Record<string, unknown>)[], since: number, margin = 60): { x: number; y: number; w: number; h: number } | null {
+  const mine = (elements as El[]).filter((e) => !e.isDeleted && !isTutorElement(e) && e.type !== "frame" && Number(e.updated ?? 0) > since);
+  if (!mine.length) return null;
+  const x0 = Math.min(...mine.map((e) => e.x));
+  const y0 = Math.min(...mine.map((e) => e.y));
+  const x1 = Math.max(...mine.map((e) => e.x + e.width));
+  const y1 = Math.max(...mine.map((e) => e.y + e.height));
+  return { x: x0 - margin, y: y0 - margin, w: x1 - x0 + 2 * margin, h: y1 - y0 + 2 * margin };
+}
+
+/** Everything live that overlaps a box (for snapshotting a free check). */
+export function elementsInRegion(elements: readonly El[], r: { x: number; y: number; w: number; h: number }): El[] {
+  return elements.filter((e) => !e.isDeleted && e.type !== "frame" && e.x < r.x + r.w && e.x + e.width > r.x && e.y < r.y + r.h && e.y + e.height > r.y);
 }
 
 /** The frame itself, its children, and any live element whose box overlaps it (e.g. strokes spilling over the edge). */

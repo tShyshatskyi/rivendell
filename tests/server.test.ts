@@ -199,9 +199,10 @@ describe("server", () => {
     msgs.length = 0;
     ws.send(JSON.stringify({ t: "action", action: "next" }));
     await new Promise((r) => setTimeout(r, 150));
-    const board = msgs.find((m) => m.t === "board") as unknown as { ops: { op: string; id?: string; x?: number; frameId?: string }[] };
+    const board = msgs.find((m) => m.t === "board") as unknown as { ops: { op: string; id?: string; x?: number; y?: number; frameId?: string }[] };
     const frame = board.ops.find((o) => o.op === "frame" && o.id === "p1-f1")!;
-    expect(frame.x).toBeGreaterThanOrEqual(1600); // placed after the existing task frame
+    expect(frame.x).toBe(0);
+    expect(frame.y).toBeGreaterThanOrEqual(450 + 200); // placed below the existing task frame and its writing room
     expect(board.ops.at(-1)).toEqual({ op: "focus", frameId: "p1-f1" });
     expect(msgs.some((m) => m.t === "chat" && (m.event as { text?: string }).text?.startsWith("Now the multiplier."))).toBe(true);
     expect(msgs.find((m) => m.t === "task")).toMatchObject({ frameId: "p1-f2", answerLabel: "k =" });

@@ -3,16 +3,18 @@ import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type 
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import type { BoardOp } from "../../shared/protocol";
+import type { BoardOp, Region } from "../../shared/protocol";
 import { renderPdfPage } from "./pdf";
-import { applyOps, elementsInFrame, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
+import { applyOps, elementsInFrame, elementsInRegion, studentWorkRegion, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
 import { readPref, writePref } from "../prefs";
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
 
 export type BoardHandle = {
   apply(ops: BoardOp[]): Promise<void>;
-  snapshot(frameId: string): Promise<string>;
+  snapshot(frameId: string, region?: Region): Promise<string>;
+  /** Where the student drew or wrote since `since` (ms); null if nowhere. */
+  workRegion(since: number): Region | null;
   reset(): void;
 };
 
@@ -53,7 +55,8 @@ export function Board({
   children,
 }: {
   ref: Ref<BoardHandle>;
-  onTaskFrame(id: string): void;
+  /** The frame the student now works in (a task or their own space); null when the tutor moved on to a new explanation. */
+  onTaskFrame(id: string | null): void;
   /** Every change of the scene (strokes, tutor drawings), for saving the lesson. */
   onSceneChange?(elements: readonly { id: string; type: string; version?: number; isDeleted?: boolean; fileId?: string | null }[], files: Record<string, unknown>): void;
   children?: ReactNode;
@@ -127,12 +130,15 @@ export function Board({
           elements: a.getSceneElementsIncludingDeleted() as unknown as El[],
           files: a.getFiles() as unknown as Record<string, FileData>,
         };
+        const known = new Set(scene.elements.map((e) => e.id)); // frames already there are only being resized
         const next = await applyOps(scene, ops, deps);
         const newFiles = Object.values(next.files).filter((f) => !scene.files[f.id]);
         if (newFiles.length) a.addFiles(newFiles as never);
-        a.updateScene({ elements: next.elements as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        // the tutor's changes stay out of the undo history: undo only takes back the student's own strokes
+        a.updateScene({ elements: next.elements as never, captureUpdate: CaptureUpdateAction.NEVER });
         for (const op of ops) {
-          if (op.op === "frame" && op.kind === "task") onTaskFrame(op.id);
+          if (op.op === "frame" && (op.kind === "task" || op.kind === "space") && !known.has(op.id)) onTaskFrame(op.id);
+          if (op.op === "frame" && op.kind === "explain" && !known.has(op.id)) onTaskFrame(null);
           if (op.op === "focus") {
             const frame = next.elements.find((e) => e.id === op.frameId);
             if (frame) {
@@ -144,7 +150,7 @@ export function Board({
                 duration: 400,
                 canvasOffsets: { left: 240, top: 80, right: 20, bottom: 70 },
               });
-              if (ops.some((o) => o.op === "frame" && o.id === op.frameId && o.kind === "task")) a.setActiveTool({ type: "freedraw" });
+              if (ops.some((o) => o.op === "frame" && o.id === op.frameId && (o.kind === "task" || o.kind === "space"))) a.setActiveTool({ type: "freedraw" });
             }
           }
         }
@@ -152,10 +158,15 @@ export function Board({
       chain.current = run.catch(() => {});
       return run;
     },
-    async snapshot(frameId) {
+    workRegion(since) {
+      const a = apiRef.current;
+      return a ? studentWorkRegion(a.getSceneElements() as unknown as El[], since) : null;
+    },
+    async snapshot(frameId, region) {
       const a = await whenReady();
-      const els = elementsInFrame(a.getSceneElements() as unknown as El[], frameId);
-      if (!els.length) throw new Error(`Frame ${frameId} is not on the board`);
+      const all = a.getSceneElements() as unknown as El[];
+      const els = region ? elementsInRegion(all, region) : elementsInFrame(all, frameId);
+      if (!els.length) throw new Error(region ? "Nothing is written in that part of the board" : `Frame ${frameId} is not on the board`);
       const blob = await exportToBlob({
         elements: els as never,
         files: a.getFiles(),
@@ -169,7 +180,8 @@ export function Board({
     reset() {
       chain.current = chain.current.then(async () => {
         const a = await whenReady();
-        a.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        a.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.NEVER });
+        a.history.clear();
       });
     },
   }));

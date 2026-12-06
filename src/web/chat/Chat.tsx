@@ -88,11 +88,17 @@ export function Chat(props: {
   waitCard?: ReactNode;
   /** Shown above the messages (the Ent). */
   header?: ReactNode;
-  onSend(text: string): void;
+  /** answer: the student marked the text as their answer, to be checked. */
+  onSend(text: string, answer?: boolean): void;
+  /** Open a frame of the student's own to explain their thinking. */
+  onMySpace?(): void;
+  /** A lesson is running (Check and My space need one). */
+  inLesson?: boolean;
   onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string): void;
   onStop(): void;
 }) {
   const [text, setText] = useState("");
+  const [asAnswer, setAsAnswer] = useState(false);
   const [askConfidence, setAskConfidence] = useState(false);
   const [answer, setAnswer] = useState("");
   useEffect(() => setAnswer(""), [props.answerLabel]);
@@ -183,9 +189,19 @@ export function Chat(props: {
         </div>
       ) : (
         <div className="actions">
-          <button className="primary" disabled={!props.hasTask || busy} onClick={() => setAskConfidence(true)} title="Ask the tutor to check your work on the board">
+          <button
+            className="primary"
+            disabled={busy || props.inLesson === false}
+            onClick={() => setAskConfidence(true)}
+            title={props.hasTask ? "Ask the tutor to check your work in the task frame" : "Ask the tutor to check what you wrote on the board since the last check (or your last answer in the chat)"}
+          >
             Check
           </button>
+          {props.onMySpace && (
+            <button disabled={props.inLesson === false} onClick={props.onMySpace} title="Open an empty frame of your own to explain your thinking, then press Check">
+              ✎ My space
+            </button>
+          )}
           <button disabled={busy} onClick={() => props.onAction("hint")}>
             Hint
           </button>
@@ -211,13 +227,15 @@ export function Chat(props: {
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
-          props.onSend(text);
+          props.onSend(text, asAnswer);
           setText("");
+          setAsAnswer(false);
         }}
       >
         <textarea
           value={text}
-          placeholder="Ask or answer in English or Ukrainian…"
+          placeholder={asAnswer ? "Your answer — the tutor checks it like work on the board…" : "Ask or answer in English or Ukrainian…"}
+          className={asAnswer ? "as-answer" : undefined}
           rows={2}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -227,9 +245,20 @@ export function Chat(props: {
             }
           }}
         />
-        <button type="submit" className="primary">
-          Send
-        </button>
+        <div className="composer-side">
+          <button
+            type="button"
+            className={asAnswer ? "answer-toggle on" : "answer-toggle"}
+            aria-pressed={asAnswer}
+            onClick={() => setAsAnswer((a) => !a)}
+            title="Mark this message as your answer: the tutor checks it and gives a verdict"
+          >
+            {asAnswer ? "✓ Answer" : "Answer"}
+          </button>
+          <button type="submit" className="primary">
+            {asAnswer ? "Check" : "Send"}
+          </button>
+        </div>
       </form>
     </div>
   );
