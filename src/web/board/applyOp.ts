@@ -129,3 +129,33 @@ export function elementsInFrame(elements: readonly El[], frameId: string): El[] 
     return e.x < f.x + f.width && e.x + e.width > f.x && e.y < f.y + f.height && e.y + e.height > f.y;
   });
 }
+
+/** What changed on the board since the last call (elements by version, files once), for the other screen. */
+export function sceneChanges<T extends { id: string; version?: number; fileId?: unknown }>(
+  elements: readonly T[],
+  files: Record<string, unknown>,
+  sent: { versions: Map<string, number>; files: Set<string> },
+): { elements: T[]; files: Record<string, unknown> } {
+  const changed = elements.filter((e) => sent.versions.get(e.id) !== (e.version ?? 0));
+  for (const e of changed) sent.versions.set(e.id, e.version ?? 0);
+  const newFiles: Record<string, unknown> = {};
+  for (const e of elements) {
+    const id = typeof e.fileId === "string" ? e.fileId : null;
+    if (id && !sent.files.has(id) && files[id]) {
+      newFiles[id] = files[id];
+      sent.files.add(id);
+    }
+  }
+  return { elements: changed, files: newFiles };
+}
+
+/** The desk's copy of the board after an update from the tablet: newer versions win; reset replaces everything. */
+export function mergeMirror<T extends { id: string; version?: number }>(current: readonly T[], incoming: readonly T[], reset: boolean): T[] {
+  if (reset) return [...incoming];
+  const byId = new Map(current.map((e) => [e.id, e]));
+  for (const e of incoming) {
+    const had = byId.get(e.id);
+    if (!had || (e.version ?? 0) >= (had.version ?? 0)) byId.set(e.id, e);
+  }
+  return [...byId.values()];
+}

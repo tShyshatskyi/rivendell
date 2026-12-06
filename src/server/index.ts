@@ -15,6 +15,7 @@ import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
 import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "./tutor/messages";
 import { withLayout } from "./mcp/tools";
+import { Screens } from "./screens";
 import { ensureCourse, libraryRoot, slugify } from "./library";
 import { DeviceStore, type Device } from "./devices";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
@@ -123,11 +124,52 @@ export async function startServer(
   let remoteHost: string | null = opts.remoteHost ?? null;
   if (opts.remoteHost === undefined) void detectRemoteHost().then((h) => (remoteHost = h));
   const devices = new DeviceStore(path.join(libraryRoot(), "devices.json"));
-  /** The device behind the browser socket, so removing a device can cut it off. */
-  let browserDevice: { id: string | null; name: string } | null = null;
+  /** The device behind each browser socket, so removing a device can cut it off. */
+  const deviceOf = new Map<WebSocket, { id: string | null; name: string }>();
   const accessOf = (req: http.IncomingMessage): Access =>
     classifyRequest({ host: req.headers.host, origin: req.headers.origin, forwarded: isForwarded(req.headers) }, remoteHost);
-  let browser: WebSocket | null = null;
+  const wsSend = (ws: WebSocket | null, m: ServerMsg) => {
+    if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
+  };
+  // which screen does what: one screen is the whole app; with a tablet as the board, the PC is the desk
+  const screens = new Screens<WebSocket>({
+    role: (c, role) => wsSend(c, { t: "role", role }),
+    kick: (c, by) => {
+      wsSend(c, { t: "replaced", by });
+      c.close(4001, "replaced");
+    },
+  });
+  /** The screen the tutor's drawings currently go to. */
+  let holder: WebSocket | null = null;
+  let detachHolder: () => void = () => {};
+  let desk: WebSocket | null = null;
+  /** After screens join or leave: give the board to the right screen, the mirror to the desk. */
+  const settleScreens = () => {
+    const h = screens.holder();
+    if (h !== holder) {
+      detachHolder();
+      holder = h;
+      if (h) {
+        detachHolder = hub.attach((m) => wsSend(h, m));
+        // it rebuilds the board from the server: synced scene (student strokes too) + the tutor's later ops
+        wsSend(h, { t: "board", reqId: "replay", ops: [{ op: "load", elements: [], files: {} }, ...hub.replay()] });
+        hub.replayed();
+      } else detachHolder = () => {};
+    }
+    const d = screens.desk();
+    if (d !== desk) {
+      desk = d;
+      if (d) {
+        const sc = hub.scene();
+        wsSend(d, { t: "mirror", elements: sc.elements, files: sc.files, reset: true });
+        const f = hub.layout.latest();
+        if (f) wsSend(d, { t: "follow", frameId: f.id });
+      }
+    }
+  };
+  hub.onApplied = (ops) => {
+    for (const op of ops) if (op.op === "focus") wsSend(desk, { t: "follow", frameId: op.frameId });
+  };
   let agent: AgentSession | null = null;
   let status: { agent: AgentStatus; detail?: string } = { agent: "idle" };
   let topic: string | undefined;
@@ -206,7 +248,7 @@ export async function startServer(
   let url = "";
 
   const send = (m: ServerMsg) => {
-    if (browser && browser.readyState === browser.OPEN) browser.send(JSON.stringify(m));
+    for (const ws of screens.all()) wsSend(ws, m);
   };
   const pushChat = (e: ChatEvent) => {
     chatLog.push(e);
@@ -495,7 +537,7 @@ export async function startServer(
     if (u.pathname.startsWith("/api/devices/") && req.method === "DELETE") {
       const id = decodeURIComponent(u.pathname.slice("/api/devices/".length));
       if (!devices.remove(id)) return void json(res, 404, { error: "unknown device" });
-      if (browserDevice?.id === id) browser?.close(4003, "device removed");
+      for (const [ws, d] of deviceOf) if (d.id === id) ws.close(4003, "device removed");
       res.writeHead(204).end();
       return;
     }
@@ -632,7 +674,8 @@ export async function startServer(
     }
     if (u.pathname === "/api/lesson/board" && req.method === "PUT") {
       // only the screen in control saves, so a stale tab can't overwrite the board
-      const fromHere = access === "local" ? browserDevice?.id === null : !!device && browserDevice?.id === device.id;
+      const by = holder ? deviceOf.get(holder) : undefined;
+      const fromHere = access === "local" ? by?.id === null : !!device && by?.id === device.id;
       if (!fromHere) return void json(res, 409, { error: "another screen is in control" });
       const target = recentRecorders.find((r) => r.meta.id === u.searchParams.get("session"));
       if (!target) return void json(res, 409, { error: "not a recent lesson" });
@@ -744,23 +787,18 @@ export async function startServer(
       return;
     }
     const who = device ? { id: device.id, name: device.name } : { id: null, name: LOCAL_DEVICE };
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, who));
+    const asBoard = u.searchParams.get("role") === "board";
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, who, asBoard));
   });
-  wss.on("connection", (ws: WebSocket, who: { id: string | null; name: string }) => {
-    if (browser) {
-      browser.send(JSON.stringify({ t: "replaced", by: who.name } satisfies ServerMsg));
-      browser.close(4001, "replaced");
-    }
-    browser = ws;
-    browserDevice = who;
-    const detach = hub.attach(send);
+  wss.on("connection", (ws: WebSocket, who: { id: string | null; name: string }, asBoard: boolean) => {
+    deviceOf.set(ws, who);
     ws.send(JSON.stringify({ t: "status", ...status, topic } satisfies ServerMsg));
     if (entMsg) ws.send(JSON.stringify(entMsg));
     if (planStore.plan) ws.send(JSON.stringify({ t: "plan", plan: planStore.plan } satisfies ServerMsg));
     if (lessonMsg) ws.send(JSON.stringify(lessonMsg));
-    const replay = hub.replay();
-    if (replay.length) ws.send(JSON.stringify({ t: "board", reqId: "replay", ops: replay } satisfies ServerMsg));
     for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
+    screens.join(ws, asBoard, who.name);
+    settleScreens();
     ws.on("message", (data) => {
       let m: ClientMsg;
       try {
@@ -769,17 +807,22 @@ export async function startServer(
         return;
       }
       try {
+        if (m.t === "sync") {
+          if (ws !== holder) return; // only the screen that edits the board
+          hub.sync(m);
+          wsSend(desk, { t: "mirror", elements: m.elements, files: m.files });
+          return;
+        }
+        if ((m.t === "board_ack" || m.t === "snapshot") && ws !== holder) return;
         onClient(m);
       } catch (e) {
         pushChat({ kind: "error", text: `Server error: ${(e as Error).message}` });
       }
     });
     ws.on("close", () => {
-      if (browser === ws) {
-        browser = null;
-        browserDevice = null;
-        detach();
-      }
+      deviceOf.delete(ws);
+      screens.leave(ws);
+      settleScreens();
     });
   });
 

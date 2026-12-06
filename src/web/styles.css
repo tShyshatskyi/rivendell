@@ -337,3 +337,40 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 .answer-toggle.on { background: #eef4ec; border-color: var(--moss); color: var(--forest); font-weight: 600; }
 .composer textarea.as-answer { border-color: var(--moss); background: #f6faf4; }
 .review-actions { display: flex; gap: 8px; flex-wrap: wrap; } .review-actions .primary { flex: 1; }
+
+/* ---- two screens: the tablet is the board, the PC is the desk ---- */
+.app.role-board .topbar,
+.app.role-board .chat,
+.app.role-board .chat-resizer,
+.app.role-board .view-pill { display: none; }
+.board-rail {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 5;
+  display: flex; flex-direction: column; gap: 10px; padding: 10px;
+  background: rgba(253, 252, 248, 0.94); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+}
+.board-rail.left { left: 10px; }
+.board-rail.right { right: 10px; }
+.board-rail button { min-width: 112px; min-height: 48px; font-size: 15px; border-radius: 12px; touch-action: manipulation; }
+.rail-ask { font-size: 13px; color: var(--muted, #6b6b6b); text-align: center; }
+.rail-words {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5;
+  max-width: min(640px, 70%); max-height: 3.2em; overflow: hidden; text-align: left;
+  padding: 8px 14px; font-size: 14px; line-height: 1.45; border-radius: 14px;
+  background: #23402b; color: #fff; border: 0; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18); cursor: pointer;
+}
+.rail-words.open { max-height: 45vh; overflow: auto; white-space: pre-wrap; }
+.rail-who { font-weight: 700; margin-right: 8px; color: #b9d8a6; }
+.board-settings {
+  position: absolute; bottom: 14px; z-index: 5; width: 44px; height: 44px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(253, 252, 248, 0.94); font-size: 18px;
+}
+.board-settings.left { left: 10px; bottom: 70px; }
+.board-settings.right { right: 10px; bottom: 70px; }
+/* on the left, keep clear of the pen styles panel at the top */
+.board-rail.left { top: auto; bottom: 124px; transform: none; }
+.board-rail .rail-side { min-height: 36px; font-size: 14px; }
+.desk-note {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  padding: 5px 12px; font-size: 12.5px; border-radius: 999px; background: rgba(35, 64, 43, 0.85); color: #fff;
+}

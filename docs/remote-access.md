@@ -82,7 +82,21 @@ Screen*; Chrome: ⋮ → *Add to Home screen*).
 **One screen at a time.** When you open Rivendell on the tablet, the PC's window shows "Rivendell is open on iPad —
 Use here". Press **Use here** to switch back. Your lesson and board stay as they were.
 
-## 7. Remove a device
+## 7. Use the tablet as the board, next to the PC
+
+Instead of moving the whole lesson to the tablet, you can keep the chat on the PC and write on the tablet:
+
+1. On the paired tablet (for example a Yoga 2-in-1 folded as a tablet, with its pen), open your Rivendell address
+   with `?board` at the end, e.g. `https://your-pc.tail1234.ts.net/?board`. Or: ⚙ Settings → **Use it as the board
+   only**. The tablet remembers this.
+2. The tablet shows only the board, with Check / Hint / My space / Next on the right (⇄ moves them left) and the
+   tutor's latest words at the bottom (tap to read all of it).
+3. The PC keeps the chat, the plan and a live, read-only copy of the board that follows the tutor.
+4. Close the tablet's page and the board comes back to the PC, with everything you wrote.
+
+To use the tablet as the whole app again: ⚙ Settings → **Use it as the whole app**.
+
+## 8. Remove a device
 
 Lost the tablet or sold the laptop? On the PC: **⚙ Settings → Other devices →** press **Remove** next to it. It is
 disconnected at once and needs a new pairing to come back. (You can also remove the device from your Tailscale

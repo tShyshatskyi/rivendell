@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LessonPlan, SessionRequest, AgentStatus, ServerMsg } from "../shared/protocol";
+import type { LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
@@ -18,6 +18,8 @@ import { CoursePage } from "./library/CoursePage";
 import { Review } from "./library/Review";
 import { PlanPanel } from "./plan/PlanPanel";
 import { sceneToSave, sceneVersion } from "./board/save";
+import { BoardRail } from "./board/BoardRail";
+import { readDeviceMode, writeDeviceMode, type DeviceMode } from "./device";
 
 type Side = "left" | "right";
 
@@ -134,6 +136,28 @@ export function App() {
   type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
   const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
   const lessonRef = useRef<LessonInfo | null>(null);
+  // this device: the whole app, or the board next to a PC; the server says what it does right now
+  const [deviceMode] = useState<DeviceMode>(() => readDeviceMode(localStorage, location.search));
+  const [role, setRole] = useState<ScreenRole>("full");
+  // the tablet's buttons sit on the side of the free hand: right for a left-handed writer (and clear of the pen styles)
+  const [railSide, setRailSide] = useState(() => readPref(localStorage, "rivendell.railSide", ["left", "right"] as const, "right"));
+  const switchRail = () =>
+    setRailSide((s) => {
+      const next = s === "left" ? "right" : "left";
+      writePref(localStorage, "rivendell.railSide", next);
+      return next;
+    });
+  const roleRef = useRef<ScreenRole>("full");
+  const syncTimer = useRef<number | null>(null);
+  /** Tell the server what changed on the board (only the screen that edits it). */
+  const sendSync = (after?: string) => {
+    if (syncTimer.current) window.clearTimeout(syncTimer.current);
+    syncTimer.current = null;
+    if (roleRef.current === "desk" || !board.current) return;
+    const ch = board.current.changes();
+    if (!ch.elements.length && !Object.keys(ch.files).length && !after) return;
+    conn.current?.send({ t: "sync", elements: ch.elements, files: Object.keys(ch.files).length ? ch.files : undefined, after });
+  };
   /** When the last check was asked (ms): a check without a task looks at what was written after it. */
   const lastCheckAt = useRef(0);
   // the app opens on Home; if a lesson is already running when it connects, it opens on that lesson instead
@@ -158,6 +182,8 @@ export function App() {
     void fetch(`/api/lesson/board?session=${l.sessionId}`, { method: "PUT", body, keepalive: leaving && body.length < 60_000 }).catch(() => {});
   };
   const onSceneChange = (els: Parameters<typeof sceneVersion>[0], files: Record<string, unknown>) => {
+    if (roleRef.current === "desk") return; // the tablet saves and syncs; the desk only shows
+    if (!syncTimer.current) syncTimer.current = window.setTimeout(() => sendSync(), 300);
     if (!lessonRef.current) return;
     const v = sceneVersion(els);
     if (v === boardSave.current.version) return;
@@ -219,10 +245,23 @@ export function App() {
           setTaskFrame(null);
           board.current?.reset();
           break;
+        case "role":
+          roleRef.current = m.role;
+          setRole(m.role);
+          break;
+        case "mirror":
+          board.current?.mirror(m.elements, m.files, !!m.reset);
+          break;
+        case "follow":
+          board.current?.follow(m.frameId);
+          break;
         case "board":
           board.current
             ?.apply(m.ops)
-            .then(() => conn.current?.send({ t: "board_ack", reqId: m.reqId }))
+            .then(() => {
+              conn.current?.send({ t: "board_ack", reqId: m.reqId });
+              sendSync(m.reqId); // the server now knows the board includes this batch
+            })
             .catch((e: Error) => conn.current?.send({ t: "board_ack", reqId: m.reqId, error: e.message }));
           break;
         case "snapshot_req":
@@ -241,7 +280,7 @@ export function App() {
         setItems([]);
         board.current?.reset();
       }
-    }, setStopped);
+    }, setStopped, deviceMode === "board");
     conn.current = c;
     return () => c.close();
   }, []);
@@ -263,8 +302,21 @@ export function App() {
     go({ k: "lesson" });
   };
 
+  const doAction = (action: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string) => {
+    lastWasCheck.current = action === "check";
+    setWait(null);
+    // without a task frame, the tutor looks at what was written on the board since the last check
+    const region = action === "check" && !taskFrame ? (board.current?.workRegion(lastCheckAt.current) ?? undefined) : undefined;
+    if (action === "check") lastCheckAt.current = Date.now();
+    conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer, region });
+  };
+  const switchDevice = (m: DeviceMode) => {
+    writeDeviceMode(localStorage, m);
+    location.href = location.pathname; // reconnect in the new role (and drop a ?board from the address)
+  };
+
   return (
-    <div className={barHidden ? "app bar-hidden" : "app"}>
+    <div className={`app${barHidden ? " bar-hidden" : ""}${role === "board" ? " role-board" : ""}${role === "desk" ? " role-desk" : ""}`}>
       <header className="topbar">
         <button type="button" className="brand" onClick={() => go({ k: "home" })} title="Home: your courses and progress">
           <span className="logo" aria-hidden>
@@ -353,14 +405,7 @@ export function App() {
           }}
           inLesson={!!lessonInfo}
           onMySpace={() => conn.current?.send({ t: "my_space" })}
-          onAction={(action, confidence, answer) => {
-            lastWasCheck.current = action === "check";
-            setWait(null);
-            // without a task frame, the tutor looks at what was written on the board since the last check
-            const region = action === "check" && !taskFrame ? (board.current?.workRegion(lastCheckAt.current) ?? undefined) : undefined;
-            if (action === "check") lastCheckAt.current = Date.now();
-            conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer, region });
-          }}
+          onAction={doAction}
           waitCard={
             wait && (
               <WaitCard
@@ -384,7 +429,24 @@ export function App() {
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
         <ChatResizer side={chatSide} width={chatWidth} onChange={setChatWidth} onDone={(w) => writeChatWidth(localStorage, w)} />
-        <Board ref={board} onTaskFrame={setTaskFrame} onSceneChange={onSceneChange}>
+        <Board ref={board} onTaskFrame={setTaskFrame} onSceneChange={onSceneChange} readOnly={role === "desk"}>
+          {role === "board" && (
+            <BoardRail
+              side={railSide}
+              onSwitchSide={switchRail}
+              items={items}
+              busy={status === "busy"}
+              inLesson={!!lessonInfo}
+              onAction={(a, c) => doAction(a, c)}
+              onMySpace={() => conn.current?.send({ t: "my_space" })}
+            />
+          )}
+          {role === "board" && (
+            <button type="button" className={`board-settings ${railSide}`} onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
+              ⚙
+            </button>
+          )}
+          {role === "desk" && <div className="desk-note">✎ You write on the tablet · this is a live copy</div>}
           {barHidden && (
             <div className="view-pill">
               <button type="button" onClick={toggleBar} title="Show Rivendell's top bar again">
@@ -398,7 +460,7 @@ export function App() {
             </div>
           )}
         </Board>
-        {view.k !== "lesson" && (
+        {view.k !== "lesson" && role !== "board" && (
           <div className="screen">
             {view.k === "home" && (
               <Home
@@ -431,7 +493,7 @@ export function App() {
           </div>
         )}
       </main>
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} chatSide={chatSide} onSwitchSide={switchSide} />}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} chatSide={chatSide} onSwitchSide={switchSide} deviceMode={deviceMode} onDeviceMode={switchDevice} />}
       {stopped && (
         <div className="stopped" role="dialog" aria-modal="true">
           <div className="stopped-card">

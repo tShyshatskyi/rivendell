@@ -4,7 +4,10 @@ import type { BoardOp, ClientMsg, Region, ServerMsg } from "../shared/protocol";
 import { FrameLayout } from "./layout";
 import { CardDeck } from "./cards";
 
-type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
+type SceneEl = { id: string; version?: number; [k: string]: unknown };
+
+/** onOk runs the moment the answer arrives, before anything else the browser sent right behind it. */
+type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout; onOk?: () => void };
 
 export class BoardHub {
   readonly layout: FrameLayout;
@@ -22,8 +25,26 @@ export class BoardHub {
   /** What the student drew since the last check, when they pressed Check without a task frame. */
   workRegion: Region | null = null;
 
+  /** Called after a batch of tutor ops reached the board (the desk follows the tutor's focus). */
+  onApplied: ((ops: BoardOp[]) => void) | null = null;
+
+  /** The board as the editing device last reported it, student strokes included. */
+  private els = new Map<string, SceneEl>();
+  private files: Record<string, unknown> = {};
+  /** How many history ops the synced scene already contains. */
+  private syncedAt = 0;
+  /** For each acknowledged batch: the history length once it was in. */
+  private marks = new Map<string, number>();
+  /** History length when the board last got a full replay. */
+  private replayedAt = 0;
+
   /** Start a fresh board (new lesson). */
   reset(): void {
+    this.els.clear();
+    this.files = {};
+    this.syncedAt = 0;
+    this.marks.clear();
+    this.replayedAt = 0;
     this.layout.clear();
     this.sentFrames.clear();
     this.answers.clear();
@@ -52,14 +73,50 @@ export class BoardHub {
     return this.send !== null;
   }
 
-  /** Ops to replay into a freshly connected browser. */
+  /**
+   * Ops that rebuild the board on a device taking it over: the synced scene (student strokes included) and the tutor's
+   * batches after it, or just the tutor's history when nothing was synced yet.
+   */
   replay(): BoardOp[] {
-    return [...this.history];
+    if (!this.els.size) return [...this.history];
+    return [{ op: "load", elements: [...this.els.values()], files: { ...this.files } }, ...this.history.slice(this.syncedAt)];
+  }
+
+  /** The device was just sent a replay: what it syncs next includes everything so far. */
+  replayed(): void {
+    this.replayedAt = this.history.length;
+  }
+
+  /** Changed elements from the device that edits the board. `after`: the last tutor batch they include. */
+  sync(m: { elements: unknown[]; files?: Record<string, unknown>; after?: string }): void {
+    for (const raw of m.elements) {
+      const e = raw as SceneEl;
+      if (!e || typeof e.id !== "string") continue;
+      const had = this.els.get(e.id);
+      if (!had || Number(e.version ?? 0) >= Number(had.version ?? 0)) this.els.set(e.id, e);
+    }
+    if (m.files) Object.assign(this.files, m.files);
+    this.syncedAt = Math.max(this.syncedAt, (m.after ? this.marks.get(m.after) : undefined) ?? this.replayedAt);
+  }
+
+  scene(): { elements: SceneEl[]; files: Record<string, unknown> } {
+    return { elements: [...this.els.values()], files: { ...this.files } };
   }
 
   async apply(ops: BoardOp[]): Promise<void> {
-    await this.request((reqId) => ({ t: "board", reqId, ops }));
-    this.history.push(...ops);
+    let id = "";
+    await this.request(
+      (reqId) => {
+        id = reqId;
+        return { t: "board", reqId, ops };
+      },
+      () => {
+        // at once: the board's sync can follow its acknowledgement in the same breath
+        this.history.push(...ops);
+        this.marks.set(id, this.history.length);
+      },
+    );
+    this.onApplied?.(ops);
   }
 
   async snapshot(frameId: string, region?: Region): Promise<string> {
@@ -73,13 +130,14 @@ export class BoardHub {
     this.pending.delete(m.reqId);
     clearTimeout(p.timer);
     if (m.error) p.reject(new Error(m.error));
-    else if (m.t === "snapshot") {
-      if (m.pngBase64) p.resolve(m.pngBase64);
-      else p.reject(new Error("Snapshot was empty"));
-    } else p.resolve("");
+    else if (m.t === "board_ack") {
+      p.onOk?.();
+      p.resolve("");
+    } else if (m.pngBase64) p.resolve(m.pngBase64);
+    else p.reject(new Error("Snapshot was empty"));
   }
 
-  private request(build: (reqId: string) => ServerMsg): Promise<string> {
+  private request(build: (reqId: string) => ServerMsg, onOk?: () => void): Promise<string> {
     const send = this.send;
     if (!send) return Promise.reject(new Error("Board not open: the Rivendell window is not connected."));
     const reqId = randomUUID();
@@ -88,7 +146,7 @@ export class BoardHub {
         this.pending.delete(reqId);
         reject(new Error(`Board timed out after ${this.timeoutMs} ms`));
       }, this.timeoutMs);
-      this.pending.set(reqId, { resolve, reject, timer });
+      this.pending.set(reqId, { resolve, reject, timer, onOk });
       send(build(reqId));
     });
   }

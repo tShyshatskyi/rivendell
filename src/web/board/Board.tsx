@@ -5,7 +5,7 @@ import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { BoardOp, Region } from "../../shared/protocol";
 import { renderPdfPage } from "./pdf";
-import { applyOps, elementsInFrame, elementsInRegion, studentWorkRegion, tutorLockChanges, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
+import { applyOps, elementsInFrame, elementsInRegion, mergeMirror, sceneChanges, studentWorkRegion, tutorLockChanges, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
 import { readPref, writePref } from "../prefs";
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
@@ -16,6 +16,14 @@ export type BoardHandle = {
   /** Where the student drew or wrote since `since` (ms); null if nowhere. */
   workRegion(since: number): Region | null;
   reset(): void;
+  /** The desk: take the tablet's board (reset: replace everything). */
+  mirror(elements: unknown[], files: Record<string, unknown> | undefined, reset: boolean): void;
+  /** The desk: move the view to the frame the tutor is on. */
+  follow(frameId: string): void;
+  /** What changed since the last call, for the server (the screen that edits the board). */
+  changes(): { elements: unknown[]; files: Record<string, unknown> };
+  /** Forget what was sent: everything counts as changed next time. */
+  resendAll(): void;
 };
 
 const deps: ApplyDeps = {
@@ -67,8 +75,11 @@ export function Board({
   ref,
   onTaskFrame,
   onSceneChange,
+  readOnly = false,
   children,
 }: {
+  /** The desk shows the tablet's board without editing it. */
+  readOnly?: boolean;
   ref: Ref<BoardHandle>;
   /** The frame the student now works in (a task or their own space); null when the tutor moved on to a new explanation. */
   onTaskFrame(id: string | null): void;
@@ -79,6 +90,15 @@ export function Board({
   const [api, setApi] = useState<Api | null>(null);
   const apiRef = useRef<Api | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const sent = useRef({ versions: new Map<string, number>(), files: new Set<string>() });
+  /** The desk was told to follow a frame its mirror doesn't have yet. */
+  const pendingFollow = useRef<string | null>(null);
+  const scrollTo = (a: Api, frameId: string) => {
+    const frame = a.getSceneElements().find((e) => e.id === frameId);
+    if (!frame) return false;
+    a.scrollToContent(frame as never, { fitToViewport: true, viewportZoomFactor: 0.95, animate: true, duration: 400 });
+    return true;
+  };
   const pendingBeforeApi = useRef<(() => void)[]>([]);
   // Excalidraw keeps its style panel open while the pen is in hand; let the student fold it away
   const [stylesHidden, setStylesHidden] = useState(() => readPref(localStorage, "rivendell.stylesHidden", ["0", "1"] as const, "0") === "1");
@@ -198,7 +218,32 @@ export function Board({
         const a = await whenReady();
         a.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.NEVER });
         a.history.clear();
+        sent.current = { versions: new Map(), files: new Set() };
       });
+    },
+    mirror(elements, files, reset) {
+      chain.current = chain.current.then(async () => {
+        const a = await whenReady();
+        if (files && Object.keys(files).length) a.addFiles(Object.values(files) as never);
+        const next = mergeMirror(a.getSceneElementsIncludingDeleted() as unknown as El[], elements as El[], reset);
+        a.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
+        if (pendingFollow.current && scrollTo(a, pendingFollow.current)) pendingFollow.current = null;
+      });
+    },
+    follow(frameId) {
+      chain.current = chain.current.then(async () => {
+        const a = await whenReady();
+        // the frame may still be on its way from the tablet
+        pendingFollow.current = scrollTo(a, frameId) ? null : frameId;
+      });
+    },
+    changes() {
+      const a = apiRef.current;
+      if (!a) return { elements: [], files: {} };
+      return sceneChanges(a.getSceneElementsIncludingDeleted() as unknown as El[], a.getFiles() as unknown as Record<string, unknown>, sent.current);
+    },
+    resendAll() {
+      sent.current = { versions: new Map(), files: new Set() };
     },
   }));
 
@@ -224,6 +269,7 @@ export function Board({
       {children}
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
+        viewModeEnabled={readOnly}
         onChange={(els, state, files) => {
           // the eraser must not take the tutor's drawings; any other tool may pick them on purpose
           if (state.activeTool.type !== lastTool.current && apiRef.current) syncTutorLocks(apiRef.current, state.activeTool.type);

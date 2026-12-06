@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { TutorModel } from "./TutorModel";
 import QRCode from "qrcode";
+import type { DeviceMode } from "../device";
 
 type Device = { id: string; name: string; created: string; lastSeen: string };
 type Remote = { host: string | null; serving: boolean; here?: string };
@@ -17,7 +18,13 @@ function ago(iso: string): string {
   return `${Math.round(s / 86400)} days ago`;
 }
 
-export function Settings(props: { onClose(): void; chatSide: "left" | "right"; onSwitchSide(): void }) {
+export function Settings(props: {
+  onClose(): void;
+  chatSide: "left" | "right";
+  onSwitchSide(): void;
+  deviceMode: DeviceMode;
+  onDeviceMode(m: DeviceMode): void;
+}) {
   const [remote, setRemote] = useState<Remote | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [pairing, setPairing] = useState<Pairing | null>(null);
@@ -88,6 +95,16 @@ export function Settings(props: { onClose(): void; chatSide: "left" | "right"; o
             Chat is on the <b>{props.chatSide}</b>.
             <button onClick={props.onSwitchSide}>Move it to the {props.chatSide === "left" ? "right" : "left"}</button>
           </div>
+          <div className="row">
+            This device is {props.deviceMode === "board" ? <b>the board only</b> : <b>the whole app</b>}.
+            <button onClick={() => props.onDeviceMode(props.deviceMode === "board" ? "whole" : "board")}>
+              {props.deviceMode === "board" ? "Use it as the whole app" : "Use it as the board only"}
+            </button>
+          </div>
+          <p className="hint">
+            Board only: a tablet with a pen next to your PC. You write on it; the PC shows the chat, the task and a live copy of the board. On the tablet,
+            the lesson buttons sit on the right; ⇄ among them moves them to the other side.
+          </p>
         </section>
 
         <section>

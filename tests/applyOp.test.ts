@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyOps, elementsInFrame, tutorLockChanges, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
+import { applyOps, elementsInFrame, mergeMirror, sceneChanges, tutorLockChanges, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
 
 // Fake converter: copies skeletons into element-like objects.
 const deps: ApplyDeps = {
@@ -142,5 +142,30 @@ describe("a free check", () => {
     ];
     expect(studentWorkRegion(els, 500)).toEqual({ x: 100 - 60, y: 200 - 60, w: 220 + 120, h: 150 + 120 });
     expect(studentWorkRegion(els, 2000)).toBeNull();
+  });
+});
+
+describe("keeping two screens' boards in step", () => {
+  const e = (id: string, version: number, extra: object = {}) => ({ id, type: "freedraw", x: 0, y: 0, width: 1, height: 1, isDeleted: false, version, ...extra });
+
+  it("sends only what changed since the last time, files once", () => {
+    const sent = { versions: new Map<string, number>(), files: new Set<string>() };
+    const first = sceneChanges([e("a", 1), e("img", 1, { type: "image", fileId: "F" })], { F: { id: "F" } }, sent);
+    expect(first.elements.map((x) => x.id)).toEqual(["a", "img"]);
+    expect(Object.keys(first.files)).toEqual(["F"]);
+    expect(sceneChanges([e("a", 1), e("img", 1, { type: "image", fileId: "F" })], { F: { id: "F" } }, sent).elements).toEqual([]);
+    const third = sceneChanges([e("a", 2), e("img", 1, { type: "image", fileId: "F" }), e("b", 1)], { F: { id: "F" } }, sent);
+    expect(third.elements.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(third.files).toEqual({});
+  });
+
+  it("the mirror takes newer elements and keeps the rest; reset replaces everything", () => {
+    const now = [e("a", 2), e("b", 1)];
+    expect(mergeMirror(now, [e("a", 1), e("b", 3), e("c", 1)], false).map((x) => [x.id, x.version])).toEqual([
+      ["a", 2],
+      ["b", 3],
+      ["c", 1],
+    ]);
+    expect(mergeMirror(now, [e("z", 1)], true).map((x) => x.id)).toEqual(["z"]);
   });
 });

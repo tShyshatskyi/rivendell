@@ -27,6 +27,9 @@ export type ChatEvent =
 
 export type AgentStatus = "idle" | "starting" | "ready" | "busy" | "error";
 
+/** full: the only screen; desk: the PC while a tablet is the board (read-only mirror); board: the tablet. */
+export type ScreenRole = "full" | "desk" | "board";
+
 export type Region = { x: number; y: number; w: number; h: number };
 
 /** The session plan the tutor makes at the start of a lesson and keeps up to date. */
@@ -38,6 +41,12 @@ export type SessionRequest = { topics: string[]; minutes: number };
 
 export type ServerMsg =
   | { t: "board"; reqId: string; ops: BoardOp[] }
+  /** What this screen does now. */
+  | { t: "role"; role: ScreenRole }
+  /** To the desk: the board as the tablet has it (reset: replace everything). */
+  | { t: "mirror"; elements: unknown[]; files?: Record<string, unknown>; reset?: boolean }
+  /** To the desk: the tutor moved to this frame. */
+  | { t: "follow"; frameId: string }
   /** frameId "work" with a region: a picture of that part of the board (a free check). */
   | { t: "snapshot_req"; reqId: string; frameId: string; region?: Region }
   | { t: "chat"; event: ChatEvent }
@@ -61,6 +70,8 @@ export type ClientMsg =
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4; answer?: string; region?: Region }
   /** Open a frame of the student's own to explain their thinking. */
   | { t: "my_space" }
+  /** From the screen that edits the board: elements that changed. after: the last tutor batch they include. */
+  | { t: "sync"; elements: unknown[]; files?: Record<string, unknown>; after?: string }
   /** course: a KSE materials course by name; courseSlug: a library course (Home). */
   | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest }
   /** Continue a saved practice where it stopped. */

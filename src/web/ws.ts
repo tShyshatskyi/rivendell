@@ -9,7 +9,12 @@ export function shouldRetry(code: number): boolean {
   return code !== 4001 && code !== 4003;
 }
 
-export function connect(onMessage: (m: ServerMsg) => void, onOpenChange: (open: boolean) => void, onStopped: (why: Stopped) => void = () => {}): Connection {
+export function connect(
+  onMessage: (m: ServerMsg) => void,
+  onOpenChange: (open: boolean) => void,
+  onStopped: (why: Stopped) => void = () => {},
+  asBoard = false,
+): Connection {
   let ws: WebSocket | null = null;
   let closed = false;
   let retry = 500;
@@ -17,7 +22,7 @@ export function connect(onMessage: (m: ServerMsg) => void, onOpenChange: (open: 
 
   const open = () => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws = new WebSocket(`${proto}://${location.host}/ws${asBoard ? "?role=board" : ""}`);
     ws.onopen = () => {
       retry = 500;
       onOpenChange(true);
