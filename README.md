@@ -139,37 +139,236 @@ Then:
    npm start
    ```
 
-3. Open <http://127.0.0.1:4646>. Create a course on Home, add a topic, press **Start lesson**.
+3. Open <http://127.0.0.1:4646>. Then follow the [step-by-step guide](#step-by-step-guide).
 
 **On Windows** you can skip the terminal after the first `npm install`: double-click **`Rivendell.cmd`** (or a desktop
 shortcut to it). It builds, starts Rivendell and opens the browser, or just opens it if Rivendell is already running.
 Close its window to stop.
 
-### Optional: your course materials
+## Step-by-step guide
 
-Rivendell reads a folder per course: put each course's slides, seminars and answer keys in
-`<materials root>/<Course name>/`. Set the root with the `RIVENDELL_MATERIALS` environment variable (KSE students:
-the `kse-moodle-sync` skill fills and remembers it for you). Then link a course on its page and press
-**Check for new materials**: the course agent builds the topic list from the syllabus.
+<table>
+<tr><td>
 
-### Optional: a tablet or a second laptop
+**Start**<br>
+[1. First start](#1-first-start) ·
+[2. Courses and topics](#2-courses-and-topics) ·
+[3. Course materials](#3-course-materials)
 
-Rivendell stays on your PC; other devices connect to it through [Tailscale](https://tailscale.com) (a free private
-network between your own devices) and are paired once with a code from ⚙ Settings. To use a tablet as the board, open
-your Rivendell address with `?board` at the end, or choose **Use it as the board only** in its Settings.
-Step by step: [docs/remote-access.md](docs/remote-access.md).
+**Learn**<br>
+[4. A lesson](#4-a-lesson) ·
+[5. Checking your work](#5-checking-your-work) ·
+[6. Hints and other buttons](#6-hints-and-other-buttons) ·
+[7. Planned sessions](#7-planned-sessions) ·
+[8. Slides on the board](#8-slides-on-the-board)
 
-### Optional: two computers, one library
+**Later**<br>
+[9. Looking back and continuing](#9-looking-back-and-continuing) ·
+[10. Home: progress and the Ent](#10-home-progress-and-the-ent) ·
+[11. Settings](#11-settings)
 
-Study at home on the PC and elsewhere on a laptop, with the same courses, practices and Ent. Install Rivendell on
-both, keep the library in **Google Drive** (or any synced folder), and on each computer choose it in
-**⚙ Settings → Library**: on the first computer, pick an empty folder such as `G:\My Drive\Rivendell` and your library
-is copied there; on the second, pick the same folder and it is used as it is. Set the course materials folder there too.
+**More devices**<br>
+[12. A tablet as the board](#12-a-tablet-as-the-board) ·
+[13. Two computers, one library](#13-two-computers-one-library)
 
-- Home shows what is open on the other computer. With remote access set up, **Open it here** opens that lesson live.
-- **⇢** in the top bar hands the lesson over: it is saved and shows up on the other computer's Home with
-  **Continue here** as soon as Google Drive has synced it (usually seconds), board and chat included.
-- One practice is never open on both computers at once; paired tablets stay with their own computer.
+</td></tr>
+</table>
+
+### 1. First start
+
+1. Install Rivendell (see [Install](#install)) and start it: `Rivendell.cmd` on Windows, or `npm start`.
+2. The browser opens <http://127.0.0.1:4646> on **Home**.
+3. The quickest lesson: type a topic in the top bar (*What do you want to learn?*) and press **Start lesson**.
+   It goes into the course **Quick lessons**.
+
+### 2. Courses and topics
+
+1. On Home press **+ New course** and give it a name, e.g. *Macroeconomics I*. If you have course materials (step 3),
+   pick the course's folder in the list next to the name. Press **Create**: the course page opens.
+2. Add topics at the bottom of the course page (*Add a topic, e.g. IS-LM model*). With materials linked, the course
+   agent can build the whole topic list for you (step 3).
+3. Next to a topic, **Start lesson** starts a lesson on it.
+4. Tidy up whenever you like:
+   - rename a course or topic with ✎;
+   - remove a topic with ✕ (its practices stay);
+   - on Home, **⋯** on a course card renames or deletes it. A deleted course goes to **Recently deleted** at the
+     bottom of Home and can be restored there;
+   - drag a course card by **⠿** to change the order.
+
+### 3. Course materials
+
+The tutor teaches best from your own lecture slides and seminars.
+
+1. Keep a folder with one subfolder per course, and the course's PDFs inside:
+
+   ```
+   Study\KSE\
+     ECON202 Macroeconomics I\
+       Lectures\Lecture 5 IS-LM.pdf
+       Seminars\Seminar 3.pdf
+       Seminars\Seminar 3 answers.pdf
+   ```
+
+   KSE students: the `kse-moodle-sync` skill fills this folder from Moodle.
+2. In **⚙ Settings → Library → Course materials folder**, enter that folder (e.g. `G:\My Drive\Study\KSE`) and press
+   **Save**. The course folders show up at once.
+3. On a course page, in **Materials**, choose the course's folder and press **Link**. To pick another folder later,
+   press **change** next to it.
+4. Press **Build topics from the materials**. The course agent reads the syllabus and lectures and makes the topic
+   list (1–3 minutes; you can keep studying meanwhile).
+5. When new files appear in the folder, the button turns into **Check for new materials** and says what changed.
+   Press it, and new topics are marked **new**.
+
+Answer keys (*answers*, *solutions*) are only used to check you. The tutor never shows them.
+
+### 4. A lesson
+
+<img src="docs/images/lesson.png" alt="A lesson in Rivendell" />
+
+- **Left (or right):** the Lorekeeper, the lesson plan, the chat and the buttons. Drag the edge between the chat and
+  the board to make the chat wider.
+- **The board:** the tutor builds frames on it, top to bottom: *explain* frames (graphs, formulas, diagrams) and
+  *task* frames for you to solve.
+- **The task card** above the chat shows the current task in large print. Multi-part tasks show their parts, with ▶
+  on the one you're on and ✓ on the ones done.
+- **Write on the board** with Excalidraw's tools: the pen (✏, or just start writing with a stylus), text, shapes,
+  the eraser. Write your working inside the task frame.
+- **The tutor's drawings are safe.** Undo and the eraser never touch them. To move or delete one on purpose, click it
+  with the selection tool.
+- **Ask anything** in the chat, in English or Ukrainian.
+- **Quick questions:** the tutor sometimes asks a multiple-choice question on the card. Click your answer.
+- **While you wait** for the tutor, a flashcard from your lessons appears: **Show answer**, then **Didn't know**,
+  **Hard** or **Knew it**. Right after Check it asks first where you think your mistake is.
+
+### 5. Checking your work
+
+1. Solve the task in its frame, then press **Check**.
+2. Pick how sure you are (*Guessing*, *Unsure*, *Fairly sure* or *Certain*): it helps the tutor and your statistics.
+3. The tutor reads your handwriting and answers with a verdict: **✓ correct**, **◐ partly correct** or **✗ not yet**.
+   It puts green / red / orange notes in a feedback frame next to your work, and ticks the part off on the task card.
+4. When the task has a numeric answer, a box for it appears above the buttons (*final answer (optional)*). Type the
+   number there: it is compared at once, before the full review arrives.
+
+You can check more than tasks:
+
+- **Check with no task open** checks whatever you wrote on the board since the last check.
+- **✎ My space** opens an empty frame of your own. Explain your reasoning or try your own example, then press
+  **Check**.
+- **Answer** next to Send marks a chat message as your answer. The tutor checks it like work on the board.
+
+### 6. Hints and other buttons
+
+| Button | What it does |
+|---|---|
+| **Hint** | The next step on a ladder of hints: first a nudge, later a worked step. Never the whole answer at once. |
+| **Explain differently** | The same idea again, another way (another graph, an example, simpler words). |
+| **I disagree** | You think the tutor is wrong. It looks again and says who is right, and why. |
+| **Next** | On to the next step of the plan. If it was prepared while you worked, it appears at once. |
+
+In the top bar:
+
+| Button | What it does |
+|---|---|
+| **⇄** | Chat to the other side (left-handed? keep it on the right). |
+| **▴ Hide top bar** | More room for the board. |
+| **⛶** | Full screen. |
+| **⇢** | Continue this lesson on your other computer (step 13). |
+| **⚙** | Settings (step 11). |
+
+### 7. Planned sessions
+
+1. On a course page press **Plan a session**.
+2. Tick the topics for this session, and untick what you already know.
+3. Choose the length: 20, 30, 45, 60 or 90 min. Press **Start session**.
+4. The tutor makes a plan (warm-up, explanations, practice, wrap-up). It shows above the chat as
+   **Plan · 2 of 5 done · 12/45 min**. Items are ticked off as you go. If you fall behind, the tutor shortens or
+   reorders the rest.
+
+### 8. Slides on the board
+
+In a lesson of a course with materials:
+
+1. Press **📄 Slides** at the bottom of the board.
+2. Pick a lecture or seminar and turn pages with ◀ ▶.
+3. **To the board** puts the page on the board in its own frame, so you can write on it. With a tablet as the board,
+   it goes to the tablet.
+
+### 9. Looking back and continuing
+
+Every lesson is saved by itself: the board, the conversation and the plan.
+
+1. Open a course: under **Practice** you find all its lessons, with the date and how your checks went.
+2. **Review** shows the board and the conversation of that lesson.
+3. **Continue** (or **Continue this practice** in Review) picks up where you stopped: the same board,
+   conversation and plan.
+4. **Start over** (in Review) begins a new lesson on the same topic, on a clean board.
+
+### 10. Home: progress and the Ent
+
+<p><img src="docs/images/home.png" alt="Home: streak, minutes this week, checks and flashcards" /></p>
+
+- **At the top:** days in a row, lessons and minutes this week, how many checks were correct in the last 30 days, and
+  flashcards due.
+- **Course cards:** each shows its Ent, the number of topics and practices, and when you last studied it.
+  **● lesson running** marks the course of the open lesson.
+- **The Lorekeeper:** listens while you work, thinks while the tutor thinks, cheers when you get it right, and falls
+  asleep if you're away for a few days. Click it to make it smaller or show it again.
+
+### 11. Settings
+
+**⚙** in the top bar:
+
+- **Tutor → Model:** which Claude model teaches. Sonnet is quick and plenty for lessons; Opus is slower and uses your
+  limits faster, but can help with hard topics. A change applies to the running lesson at once.
+- **Layout:** the chat side. **This device is the whole app / the board only** (step 12).
+- **Library:** where this computer keeps your library and your course materials (steps 3 and 13).
+- **Other devices:** connect a tablet or laptop, and see or remove the ones you connected (step 12).
+
+### 12. A tablet as the board
+
+Read and talk on the PC, write with a pen on a tablet (any tablet or 2-in-1 with a browser).
+
+1. Set up remote access once, about 15 min:
+   - install [Tailscale](https://tailscale.com) on the PC and on the tablet, with the same account;
+   - on the PC, run `tailscale serve --bg http://127.0.0.1:4646`.
+
+   Step by step, with troubleshooting: [docs/remote-access.md](docs/remote-access.md).
+2. On the PC: **⚙ Settings → Connect a device**. On the tablet, scan the QR code (or open the address with `/pair`
+   and type the code) and press **Connect**.
+3. On the tablet, open your Rivendell address with `?board` at the end (e.g. `https://your-pc.tail1234.ts.net/?board`),
+   or choose **Use it as the board only** in its Settings.
+4. Now:
+   - **the tablet** is the board, with **Check / Hint / My space / Next** at the side and the tutor's latest words at
+     the bottom;
+   - **the PC** shows the chat, the plan, the task card and a live copy of the board.
+5. Close the page on the tablet, and the board comes back to the PC with everything you wrote.
+
+### 13. Two computers, one library
+
+Study at home on the PC and elsewhere on a laptop, with the same courses, lessons and Ent. Rivendell runs on both; the
+library lives in **Google Drive** (or any folder that syncs).
+
+1. Install Rivendell on both computers, in an ordinary folder such as `C:\Users\you\Projects\rivendell`. Not in Google
+   Drive: the app has thousands of files that must not sync.
+2. On the first computer: **⚙ Settings → Library → Library folder**, enter an empty folder in Google Drive (e.g.
+   `G:\My Drive\Rivendell`) and press **Use this folder**. Your library is copied there; the old folder stays as a
+   backup.
+3. On the second computer, enter **the same folder** and press **Use this folder**. It says *Using the library in that
+   folder*. If it says *copied*, the path is wrong.
+4. On both, set the **Course materials folder** to the same Google Drive folder.
+
+Switching computers:
+
+- **Hand over** (for example, you're leaving and taking the laptop):
+  1. press **⇢** in the top bar of the computer you're on: the lesson is saved and let go;
+  2. on the other computer's Home, **↩ … was handed over** appears with **Continue here**, usually within seconds
+     (*Syncing from Google Drive…* until then);
+  3. press **Continue here**: the board, chat and plan are all there.
+- **Open it live** (the other computer stays on): Home shows **📡 … is open on PC**. With remote access set up on
+  that computer, **Open it here** opens the same lesson, live.
+
+One lesson is never open on both computers at once: Rivendell tells you where it is open. Tablets you connected stay
+with their own computer.
 
 ## How it works
 
