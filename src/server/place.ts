@@ -2,7 +2,7 @@
 // and be shared by two computers; what belongs to this computer only (paired tablets) stays in ~/.rivendell.
 //   ~/.rivendell/device.json   { library?: string, materials?: string }
 //   ~/.rivendell/devices.json  paired devices (token hashes)
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { writeJsonAtomic } from "./fsjson";
@@ -43,6 +43,16 @@ const DEVICE_ONLY = new Set(["devices.json", "hosts"]);
 
 const hasLibrary = (dir: string) => existsSync(path.join(dir, "courses"));
 
+/** File by file: Node's own folder copy fails on Google Drive's virtual drive. */
+function copyTree(from: string, to: string): void {
+  if (statSync(from).isDirectory()) {
+    mkdirSync(to, { recursive: true });
+    for (const name of readdirSync(from)) copyTree(path.join(from, name), path.join(to, name));
+  } else {
+    copyFileSync(from, to);
+  }
+}
+
 /**
  * Makes `target` this computer's library. An empty (or missing) folder gets a copy of the current library, which
  * stays where it was as a backup; a folder that already holds a library (made by the other computer) is used as is.
@@ -61,7 +71,7 @@ export function useLibrary(target: string): { ok: true; copied: boolean } | { ok
     if (existsSync(from)) {
       for (const name of readdirSync(from)) {
         if (DEVICE_ONLY.has(name)) continue;
-        cpSync(path.join(from, name), path.join(dest, name), { recursive: true });
+        copyTree(path.join(from, name), path.join(dest, name));
       }
     }
     mkdirSync(path.join(dest, "courses"), { recursive: true });
@@ -80,7 +90,7 @@ export function moveDeviceFiles(): string {
     try {
       renameSync(old, file);
     } catch {
-      cpSync(old, file);
+      copyFileSync(old, file);
     }
   }
   return file;
