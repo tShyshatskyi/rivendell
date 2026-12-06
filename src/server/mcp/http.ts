@@ -12,7 +12,12 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   return raw ? JSON.parse(raw) : undefined;
 }
 
-export async function handleMcp(req: IncomingMessage, res: ServerResponse, hub: BoardHub): Promise<void> {
+export async function handleMcp(
+  req: IncomingMessage,
+  res: ServerResponse,
+  hub: BoardHub,
+  extraTools?: (server: McpServer) => void,
+): Promise<void> {
   if (req.method !== "POST") {
     res.writeHead(405, { "content-type": "application/json", allow: "POST" }).end(
       JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed" }, id: null }),
@@ -30,6 +35,7 @@ export async function handleMcp(req: IncomingMessage, res: ServerResponse, hub: 
   }
   const server = new McpServer({ name: "rivendell", version: "0.1.0" });
   registerBoardTools(server, hub);
+  extraTools?.(server);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
     void transport.close();

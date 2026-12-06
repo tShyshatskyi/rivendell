@@ -26,9 +26,27 @@ export class FrameLayout {
   private frames: Frame[] = [];
   private nextX = 0;
   private seq = 0;
+  private prefix: string;
+
+  constructor(opts: { idPrefix?: string } = {}) {
+    this.prefix = opts.idPrefix ?? "";
+  }
+
+  /** x where the next new frame will go. */
+  get nextFrameX(): number {
+    return this.nextX;
+  }
+
+  /** Adopt frames made elsewhere (a prepared packet, already shifted into place). */
+  importFrames(frames: Frame[]): void {
+    for (const f of frames) {
+      this.frames.push({ ...f });
+      this.nextX = Math.max(this.nextX, f.x + f.w + GAP);
+    }
+  }
 
   newFrame(kind: FrameKind, title: string): Frame {
-    const f: Frame = { id: `f${++this.seq}`, kind, title, x: this.nextX, y: 0, w: FRAME_W, h: FRAME_H, cx: PAD, cy: PAD, rowH: 0 };
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: this.nextX, y: 0, w: FRAME_W, h: FRAME_H, cx: PAD, cy: PAD, rowH: 0 };
     this.nextX += FRAME_W + GAP;
     this.frames.push(f);
     return f;
@@ -40,7 +58,7 @@ export class FrameLayout {
     if (existing) return existing;
     const t = this.mustGet(taskId);
     const f: Frame = {
-      id: `f${++this.seq}`, kind: "feedback", title: `Feedback: ${t.title}`, forTask: taskId,
+      id: `${this.prefix}f${++this.seq}`, kind: "feedback", title: `Feedback: ${t.title}`, forTask: taskId,
       x: t.x, y: t.y + t.h + GAP, w: FRAME_W, h: 500, cx: PAD, cy: PAD, rowH: 0,
     };
     this.frames.push(f);

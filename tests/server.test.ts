@@ -150,6 +150,68 @@ describe("server", () => {
     ws.close();
   });
 
+  it("plays a prepared next step instantly on Next", async () => {
+    const rpcAt = (endpoint: string) => {
+      const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+      let id = 0;
+      return (method: string, params: unknown) =>
+        fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) }).then((r) => r.text());
+    };
+    const prepUrls: string[] = [];
+    const s2 = await startServer({
+      port: 0,
+      dev: false,
+      startAgent: false,
+      prepAgent: (mcpUrl) => ({
+        start: async () => {},
+        stop: () => {},
+        send: async () => {
+          prepUrls.push(mcpUrl);
+          const rpc = rpcAt(mcpUrl);
+          await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "prep", version: "0" } });
+          const tool = (name: string, args: unknown) => rpc("tools/call", { name, arguments: args });
+          await tool("board_new_frame", { kind: "explain", title: "Next idea" });
+          await tool("board_text", { text: "k = 1/(1-MPC)" });
+          await tool("board_new_frame", { kind: "task", title: "Practice", answer: "5", answerLabel: "k =" });
+          await tool("packet_finish", { chat: "Now the multiplier.", reference: "k = 5" });
+        },
+      }),
+    });
+    const ws = new WebSocket(`${s2.url.replace("http", "ws")}/ws`);
+    const msgs: { t: string; [k: string]: unknown }[] = [];
+    ws.on("message", (d) => {
+      const m = JSON.parse(d.toString());
+      msgs.push(m);
+      if (m.t === "board") ws.send(JSON.stringify({ t: "board_ack", reqId: m.reqId }));
+    });
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ t: "start", topic: "prefetch topic" }));
+    await new Promise((r) => setTimeout(r, 100));
+    const main = rpcAt(`${s2.url}/mcp`);
+    await main("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } });
+    await main("tools/call", { name: "board_new_frame", arguments: { kind: "task", title: "First task" } });
+    s2.prefetchNow();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(prepUrls[0]).toMatch(/\/mcp-prep\/1-/);
+    expect((await fetch(prepUrls[0], { method: "POST", body: "{}" })).status).toBe(404); // stale after finishing
+
+    msgs.length = 0;
+    ws.send(JSON.stringify({ t: "action", action: "next" }));
+    await new Promise((r) => setTimeout(r, 150));
+    const board = msgs.find((m) => m.t === "board") as unknown as { ops: { op: string; id?: string; x?: number; frameId?: string }[] };
+    const frame = board.ops.find((o) => o.op === "frame" && o.id === "p1-f1")!;
+    expect(frame.x).toBeGreaterThanOrEqual(1600); // placed after the existing task frame
+    expect(board.ops.at(-1)).toEqual({ op: "focus", frameId: "p1-f1" });
+    expect(msgs.some((m) => m.t === "chat" && (m.event as { text?: string }).text?.startsWith("Now the multiplier."))).toBe(true);
+    expect(msgs.find((m) => m.t === "task")).toMatchObject({ frameId: "p1-f2", answerLabel: "k =" });
+
+    ws.send(JSON.stringify({ t: "action", action: "check", frameId: "p1-f2", confidence: 3, answer: "5" }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(msgs.some((m) => m.t === "chat" && (m.event as { kind: string; verdict?: string }).verdict === "correct")).toBe(true);
+    ws.close();
+    await s2.close();
+  });
+
   it("rejects non-POST on /mcp", async () => {
     const r = await fetch(`${srv.url}/mcp`);
     expect(r.status).toBe(405);

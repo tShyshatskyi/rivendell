@@ -7,7 +7,7 @@ import { CardDeck } from "./cards";
 type Pending = { resolve: (v: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
 export class BoardHub {
-  readonly layout = new FrameLayout();
+  readonly layout: FrameLayout;
   /** The course whose materials the tutor may show (null = topic without materials). */
   course: { name: string; dir: string } | null = null;
   /** Flashcards of the current lesson. */
@@ -32,8 +32,9 @@ export class BoardHub {
   /** Every op ever applied, so a reconnecting browser can rebuild the board. */
   private history: BoardOp[] = [];
 
-  constructor(opts: { timeoutMs?: number } = {}) {
+  constructor(opts: { timeoutMs?: number; idPrefix?: string } = {}) {
     this.timeoutMs = opts.timeoutMs ?? 10000;
+    this.layout = new FrameLayout({ idPrefix: opts.idPrefix });
   }
 
   attach(send: (m: ServerMsg) => void): () => void {

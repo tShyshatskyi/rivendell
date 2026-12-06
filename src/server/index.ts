@@ -4,7 +4,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { AgentStatus, ChatEvent, ClientMsg, ServerMsg } from "../shared/protocol";
+import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg } from "../shared/protocol";
 import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
@@ -13,6 +13,7 @@ import { ensureCourse, slugify } from "./library";
 import { listCourses, materialsRoot, resolveMaterial } from "./materials";
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
+import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MIME: Record<string, string> = {
@@ -51,9 +52,17 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
   }
 }
 
-export type ServerOptions = { port?: number; dev?: boolean; startAgent?: boolean };
+export type ServerOptions = {
+  port?: number;
+  dev?: boolean;
+  startAgent?: boolean;
+  /** Replaces the helper agent that prepares the next step (tests). */
+  prepAgent?: (mcpUrl: string) => PrepAgent;
+};
 
-export async function startServer(opts: ServerOptions = {}): Promise<{ url: string; close(): Promise<void> }> {
+export async function startServer(
+  opts: ServerOptions = {},
+): Promise<{ url: string; close(): Promise<void>; /** test hook: prepare the next step now */ prefetchNow(): void }> {
   const hub = new BoardHub();
   let browser: WebSocket | null = null;
   let agent: AgentSession | null = null;
@@ -61,14 +70,67 @@ export async function startServer(opts: ServerOptions = {}): Promise<{ url: stri
   let topic: string | undefined;
   let chatLog: ChatEvent[] = [];
   let pendingGuess: string | null = null;
-  /** Adds the student's pre-feedback guess to the next message for the tutor. */
+  let pendingNotes: string[] = [];
+  /** Adds context notes ([SHOWN] steps) and the student's pre-feedback guess to the next message for the tutor. */
   const withGuess = (text: string) => {
-    if (!pendingGuess) return text;
-    const t = `(My guess before your feedback: ${pendingGuess})
-${text}`;
+    const parts = [...pendingNotes];
+    if (pendingGuess) parts.push(`(My guess before your feedback: ${pendingGuess})`);
+    pendingNotes = [];
     pendingGuess = null;
-    return t;
+    return [...parts, text].join("\n");
   };
+  let lesson: { cwd: string; dirs: string[] } | null = null;
+  let prefetchedFor: string | null = null;
+  const prefetcher = new Prefetcher(
+    (token) => {
+      const mcpUrl = `${url}/mcp-prep/${token}`;
+      if (opts.prepAgent) return opts.prepAgent(mcpUrl);
+      const a = new AgentSession(claudeAgentConfig(), {
+        cwd: lesson?.cwd ?? process.cwd(),
+        mcpUrl,
+        systemPrompt: loadSystemPrompt(),
+        additionalDirectories: lesson?.dirs ?? [],
+      });
+      a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[prep] ${l}`));
+      return a;
+    },
+    {
+      setup: (h) => {
+        h.course = hub.course;
+        h.deck = hub.deck;
+      },
+    },
+  );
+  /** When the tutor has just set a task, prepare the following step in the background. */
+  function maybePrefetch() {
+    if (!prefetchEnabled() || !lesson) return;
+    const latest = hub.layout.latest();
+    if (!latest || latest.kind !== "task" || prefetchedFor === latest.id) return;
+    prefetchedFor = latest.id;
+    const titles = hub.layout.all().filter((f) => f.kind !== "feedback").map((f) => f.title);
+    prefetcher.start(transcriptOf(chatLog), titles);
+  }
+  async function playPacket(p: Packet) {
+    const shifted = shiftPacket(p, hub.layout.nextFrameX);
+    const first = shifted.frames.find((f) => f.kind === "explain") ?? shifted.frames[0];
+    const ops: BoardOp[] = shifted.ops.filter((o) => o.op !== "focus");
+    if (first) ops.push({ op: "focus", frameId: first.id });
+    hub.layout.importFrames(shifted.frames);
+    for (const f of shifted.frames) hub.sentFrameHeights.set(f.id, f.h);
+    if (p.taskFrameId && p.answer) hub.answers.set(p.taskFrameId, p.answer);
+    try {
+      await hub.apply(ops);
+    } catch (e) {
+      pushChat({ kind: "error", text: `Could not show the prepared step: ${(e as Error).message}` });
+      if (agent) void agent.send(withGuess(buildActionPrompt("next", {})));
+      return;
+    }
+    const hasTask = p.taskFrameId && p.taskFrameId !== first?.id;
+    pushChat({ kind: "agent_text", id: `prep-${first?.id ?? "x"}`, text: p.chat + (hasTask ? " (The task is in the next frame on the right.)" : "") });
+    if (p.taskFrameId) send({ t: "task", frameId: p.taskFrameId, answerLabel: p.answer ? (p.answer.label ?? "Final answer") : undefined });
+    pendingNotes.push(shownNote(p, shifted.frames.map((f) => f.title)));
+    maybePrefetch();
+  }
   let url = "";
 
   const send = (m: ServerMsg) => {
@@ -86,6 +148,9 @@ ${text}`;
 
   async function startLesson(newTopic: string, courseName?: string) {
     agent?.stop();
+    prefetcher.stop();
+    prefetchedFor = null;
+    pendingNotes = [];
     topic = newTopic;
     chatLog = [];
     hub.reset();
@@ -96,6 +161,7 @@ ${text}`;
     const workspace = ensureCourse(slugify(course ? course.name : newTopic), course ? course.name : newTopic);
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
+    lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
     if (opts.startAgent === false) return;
     const cwd = workspace;
     const a = new AgentSession(claudeAgentConfig(), {
@@ -106,7 +172,11 @@ ${text}`;
     });
     agent = a;
     a.on("chat", (e: ChatEvent) => agent === a && pushChat(e));
-    a.on("status", (s: AgentStatus, d?: string) => agent === a && setStatus(s, d));
+    a.on("status", (s: AgentStatus, d?: string) => {
+      if (agent !== a) return;
+      setStatus(s, d);
+      if (s === "ready") maybePrefetch();
+    });
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
@@ -149,6 +219,14 @@ ${text}`;
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
       case "action": {
+        if (m.action === "next") {
+          const packet = prefetcher.take();
+          if (packet) {
+            pushChat({ kind: "user", text: "Next" });
+            void playPacket(packet);
+            return;
+          }
+        }
         let quick: ReturnType<typeof compareAnswers>["verdict"] | undefined;
         const expected = m.frameId ? hub.answers.get(m.frameId) : undefined;
         if (m.action === "check" && m.answer?.trim() && expected) {
@@ -178,6 +256,14 @@ ${text}`;
     }
     const u = new URL(req.url ?? "/", "http://localhost");
     if (u.pathname === "/mcp") return void handleMcp(req, res, hub);
+    if (u.pathname.startsWith("/mcp-prep/")) {
+      const prepHub = prefetcher.hubFor(u.pathname.slice("/mcp-prep/".length));
+      if (!prepHub) {
+        res.writeHead(404, { "content-type": "text/plain" }).end("No step is being prepared");
+        return;
+      }
+      return void handleMcp(req, res, prepHub, (s) => registerPrepTools(s, prepHub));
+    }
     if (u.pathname === "/api/courses") {
       const root = materialsRoot();
       const list = root ? listCourses(root).map((c) => ({ name: c.name })) : [];
@@ -261,8 +347,10 @@ ${text}`;
 
   return {
     url,
+    prefetchNow: maybePrefetch,
     async close() {
       agent?.stop();
+      prefetcher.stop();
       wss.clients.forEach((c) => c.terminate());
       await vite?.close();
       await new Promise<void>((r) => server.close(() => r()));
