@@ -1,0 +1,250 @@
+// The student's library on disk: courses (subject folders) with topics, and every lesson saved as a session.
+//   <library>/courses/<slug>/course.json                 { title, kseCourse?, topics: [{ id, title, created }] }
+//   <library>/courses/<slug>/sessions/<id>/meta.json     SessionMeta
+//   <library>/courses/<slug>/sessions/<id>/chat.json     ChatEvent[]
+//   <library>/courses/<slug>/sessions/<id>/board.json    the Excalidraw scene, saved by the browser
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import type { ChatEvent } from "../shared/protocol";
+import { readEnt } from "./ent";
+import { libraryRoot } from "./library";
+
+export type Topic = { id: string; title: string; created: string };
+export type CourseFile = { title: string; kseCourse?: string; topics: Topic[] };
+export type SessionMeta = {
+  id: string;
+  course: string;
+  topic: string;
+  started: string;
+  updated: string;
+  messages: number;
+  checks: number;
+  correct: number;
+  hasBoard: boolean;
+};
+export type CourseSummary = {
+  slug: string;
+  title: string;
+  kseCourse?: string;
+  topics: number;
+  sessions: number;
+  lastStudied: string | null;
+  stage: number;
+};
+
+export const BOARD_LIMIT = 25 * 1024 * 1024;
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const SESSION_RE = /^\d{4}-\d{2}-\d{2}-\d{4}-[0-9a-f]{4}$/;
+
+export const coursesDir = () => path.join(libraryRoot(), "courses");
+export const isCourseSlug = (s: string) => SLUG_RE.test(s);
+export const isSessionId = (s: string) => SESSION_RE.test(s);
+
+function readJson<T>(file: string): T | null {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Write through a temp file, so a crash mid-write never leaves half a JSON behind. */
+function writeJson(file: string, data: unknown): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, typeof data === "string" ? data : JSON.stringify(data, null, 2));
+  renameSync(tmp, file);
+}
+
+/** Folders made before course.json existed: the title is in the AGENTS.md header. */
+function legacyTitle(dir: string, slug: string): string {
+  try {
+    const head = readFileSync(path.join(dir, "AGENTS.md"), "utf8").slice(0, 300);
+    const m = /<!-- Rivendell course: (.*?)\. Generated/.exec(head);
+    if (m) return m[1];
+  } catch {
+    // no header
+  }
+  return slug.replace(/-/g, " ");
+}
+
+export function readCourse(slug: string): CourseFile | null {
+  if (!isCourseSlug(slug)) return null;
+  const dir = path.join(coursesDir(), slug);
+  if (!existsSync(dir)) return null;
+  const raw = readJson<Partial<CourseFile>>(path.join(dir, "course.json"));
+  const topics = Array.isArray(raw?.topics) ? raw!.topics.filter((t) => t && typeof t.id === "string" && typeof t.title === "string") : [];
+  return {
+    title: typeof raw?.title === "string" && raw.title.trim() ? raw.title : legacyTitle(dir, slug),
+    ...(typeof raw?.kseCourse === "string" ? { kseCourse: raw.kseCourse } : {}),
+    topics,
+  };
+}
+
+export function writeCourse(slug: string, c: CourseFile): void {
+  writeJson(path.join(coursesDir(), slug, "course.json"), c);
+}
+
+/** Makes sure course.json exists with this title (and KSE link); keeps the topics already there. */
+export function upsertCourse(slug: string, title: string, kseCourse?: string): CourseFile {
+  const c = readCourse(slug) ?? { title, topics: [] };
+  const next: CourseFile = { ...c, title: c.title || title, ...(kseCourse ? { kseCourse } : {}) };
+  if (!existsSync(path.join(coursesDir(), slug, "course.json")) || kseCourse) writeCourse(slug, next);
+  return next;
+}
+
+/** Adds a topic unless one with the same title (case-insensitive) is there; returns the topic. */
+export function addTopic(slug: string, title: string, now = new Date()): Topic {
+  const c = readCourse(slug) ?? { title: slug, topics: [] };
+  const clean = title.trim().slice(0, 200);
+  const found = c.topics.find((t) => t.title.toLowerCase() === clean.toLowerCase());
+  if (found) return found;
+  const topic: Topic = { id: randomBytes(4).toString("hex"), title: clean, created: now.toISOString() };
+  writeCourse(slug, { ...c, topics: [...c.topics, topic] });
+  return topic;
+}
+
+export function removeTopic(slug: string, id: string): boolean {
+  const c = readCourse(slug);
+  if (!c || !c.topics.some((t) => t.id === id)) return false;
+  writeCourse(slug, { ...c, topics: c.topics.filter((t) => t.id !== id) });
+  return true;
+}
+
+export function listSessions(slug: string): SessionMeta[] {
+  if (!isCourseSlug(slug)) return [];
+  const dir = path.join(coursesDir(), slug, "sessions");
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir).filter(isSessionId);
+  } catch {
+    return [];
+  }
+  return names
+    .map((n) => readJson<SessionMeta>(path.join(dir, n, "meta.json")))
+    .filter((m): m is SessionMeta => !!m && typeof m.started === "string")
+    .sort((a, b) => b.started.localeCompare(a.started));
+}
+
+export function listLibrary(): CourseSummary[] {
+  let slugs: string[] = [];
+  try {
+    slugs = readdirSync(coursesDir()).filter((s) => isCourseSlug(s) && statSync(path.join(coursesDir(), s)).isDirectory());
+  } catch {
+    return [];
+  }
+  const out: CourseSummary[] = [];
+  for (const slug of slugs) {
+    const c = readCourse(slug);
+    if (!c) continue;
+    const sessions = listSessions(slug);
+    const ent = readEnt(path.join(coursesDir(), slug));
+    const last = [sessions[0]?.updated, ent.lastSeen].filter((x): x is string => !!x).sort().pop() ?? null;
+    out.push({
+      slug,
+      title: c.title,
+      ...(c.kseCourse ? { kseCourse: c.kseCourse } : {}),
+      topics: c.topics.length,
+      sessions: sessions.length,
+      lastStudied: last,
+      stage: ent.stage,
+    });
+  }
+  return out.sort((a, b) => (b.lastStudied ?? "").localeCompare(a.lastStudied ?? "") || a.title.localeCompare(b.title));
+}
+
+export function sessionDir(slug: string, id: string): string | null {
+  if (!isCourseSlug(slug) || !isSessionId(id)) return null;
+  return path.join(coursesDir(), slug, "sessions", id);
+}
+
+export function readSession(slug: string, id: string): { meta: SessionMeta; chat: ChatEvent[]; board: unknown } | null {
+  const dir = sessionDir(slug, id);
+  if (!dir) return null;
+  const meta = readJson<SessionMeta>(path.join(dir, "meta.json"));
+  if (!meta) return null;
+  return { meta, chat: readJson<ChatEvent[]>(path.join(dir, "chat.json")) ?? [], board: readJson<unknown>(path.join(dir, "board.json")) };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export function newSessionId(now: Date): string {
+  const d = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `${d}-${randomBytes(2).toString("hex")}`;
+}
+
+/** Records one lesson as it runs. Writes are small and synchronous; a failing disk only loses the record. */
+export class SessionRecorder {
+  readonly meta: SessionMeta;
+  private chat: ChatEvent[] = [];
+  private checkReply: string | null = null;
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    readonly slug: string,
+    topic: string,
+    private now: () => Date = () => new Date(),
+    private onError: (e: unknown) => void = () => {},
+  ) {
+    const t = this.now();
+    this.meta = { id: newSessionId(t), course: slug, topic, started: t.toISOString(), updated: t.toISOString(), messages: 0, checks: 0, correct: 0, hasBoard: false };
+    this.flush();
+  }
+
+  get dir(): string {
+    return path.join(coursesDir(), this.slug, "sessions", this.meta.id);
+  }
+
+  /** A "Check my work" was pressed: the tutor's next reply decides whether it was correct. */
+  check(): void {
+    this.meta.checks++;
+    this.checkReply = "";
+    this.soon();
+  }
+
+  add(e: ChatEvent): void {
+    this.chat.push(e);
+    if (e.kind === "user") this.meta.messages++;
+    if (e.kind === "agent_text" && this.checkReply !== null) {
+      this.checkReply += e.text;
+      const head = this.checkReply.trimStart();
+      if (head.length >= 9) {
+        if (head.startsWith("✓ Correct")) this.meta.correct++;
+        this.checkReply = null;
+      }
+    }
+    this.soon();
+  }
+
+  /** The browser's board scene (JSON text). */
+  saveBoard(json: string): boolean {
+    if (Buffer.byteLength(json) > BOARD_LIMIT) return false;
+    try {
+      writeJson(path.join(this.dir, "board.json"), json);
+      this.meta.hasBoard = true;
+      this.soon();
+      return true;
+    } catch (e) {
+      this.onError(e);
+      return false;
+    }
+  }
+
+  private soon(): void {
+    this.meta.updated = this.now().toISOString();
+    if (this.timer) return;
+    this.timer = setTimeout(() => this.flush(), 1000);
+    this.timer.unref?.();
+  }
+
+  flush(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    try {
+      writeJson(path.join(this.dir, "meta.json"), this.meta);
+      writeJson(path.join(this.dir, "chat.json"), this.chat);
+    } catch (e) {
+      this.onError(e);
+    }
+  }
+}
