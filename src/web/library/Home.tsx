@@ -15,6 +15,8 @@ export function Home(props: {
   onResume(course: string, sessionId: string): void;
   /** The topic this computer just handed over, if any. */
   handedOver: string | null;
+  /** Goes up when the library changed (here, on the other computer, or in Settings): load it again. */
+  version: number;
 }) {
   const [lib, setLib] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function Home(props: {
   const load = () => api.library().then(setLib, () => setError("Couldn't load your library."));
   useEffect(() => {
     void load();
-  }, []);
+  }, [props.version]);
 
   // ---- moving a course: hold ⠿ and drag (mouse, pen or finger); the order is saved on release
   const [dragSlug, setDragSlug] = useState<string | null>(null);

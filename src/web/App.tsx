@@ -202,6 +202,22 @@ export function App() {
   }, []);
   const [course, setCourse] = useState("");
 
+  /** Goes up whenever the library may have changed; library screens and the KSE list load again. */
+  const [libVersion, setLibVersion] = useState(0);
+  const bumpLibrary = () => setLibVersion((v) => v + 1);
+  useEffect(() => {
+    // back to this window (changes from the other computer arrive through Google Drive), and every 30 s while open
+    const onVisible = () => document.visibilityState === "visible" && bumpLibrary();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    const t = window.setInterval(onVisible, 30_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.clearInterval(t);
+    };
+  }, []);
+
   useEffect(() => {
     fetch("/api/courses")
       .then((r) => {
@@ -210,7 +226,7 @@ export function App() {
       })
       .then((list: { name: string }[]) => setCourses(list))
       .catch(() => setCourses([]));
-  }, []);
+  }, [libVersion]);
 
   useEffect(() => {
     const handle = (m: ServerMsg) => {
@@ -227,6 +243,9 @@ export function App() {
           lessonRef.current = m;
           setLessonInfo(m);
           if (!userMoved.current) setView({ k: "lesson" });
+          break;
+        case "library_changed":
+          bumpLibrary();
           break;
         case "handed_over":
           lessonRef.current = null;
@@ -524,6 +543,7 @@ export function App() {
                 onOpenCourse={(slug) => go({ k: "course", slug })}
                 onResume={continuePractice}
                 handedOver={handedOver}
+                version={libVersion}
               />
             )}
             {view.k === "course" && (
@@ -535,6 +555,7 @@ export function App() {
                 onStartSession={(s) => startInCourse(view.slug, s.topics.join(", "), s)}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
                 onContinue={(id) => continuePractice(view.slug, id)}
+                version={libVersion}
               />
             )}
             {view.k === "review" && (

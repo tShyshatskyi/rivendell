@@ -8,6 +8,8 @@ export function MaterialsBox(props: {
   slug: string;
   kseCourse?: string;
   kseCourses: string[];
+  /** Goes up when the library changed: read the materials again. */
+  version: number;
   onTopicsChanged(): void;
   /** Topics the last finished check added, to mark them as new. */
   onNewTopics(titles: string[]): void;
@@ -15,11 +17,13 @@ export function MaterialsBox(props: {
   const [st, setSt] = useState<MaterialsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState("");
+  /** Choosing another KSE folder for a course that has one. */
+  const [changing, setChanging] = useState(false);
 
   const load = useCallback(() => api.materials(props.slug).then(setSt, () => setError("Couldn't read the materials.")), [props.slug]);
   useEffect(() => {
     void load();
-  }, [load, props.kseCourse]);
+  }, [load, props.kseCourse, props.version]);
 
   useEffect(() => {
     props.onNewTopics(st?.check?.state === "done" ? (st.check.added ?? []) : []);
@@ -48,34 +52,56 @@ export function MaterialsBox(props: {
     }
   };
 
-  if (!props.kseCourse) {
-    if (!props.kseCourses.length) return null;
+  if (!props.kseCourse || changing) {
     return (
       <section className="materials-box">
         <h3>Materials</h3>
-        <p className="hint">Link this course's KSE folder, so the tutor teaches from your slides and seminars and can keep the topics up to date.</p>
-        <div className="row">
-          <select value={link} onChange={(e) => setLink(e.target.value)} aria-label="KSE course">
-            <option value="">Choose a KSE course…</option>
-            {props.kseCourses.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={!link}
-            onClick={() =>
-              void api.linkMaterials(props.slug, link).then(
-                () => props.onTopicsChanged(),
-                (e: Error) => setError(e.message),
-              )
-            }
-          >
-            Link
-          </button>
-        </div>
+        {props.kseCourses.length === 0 ? (
+          <p className="hint">
+            To teach from this course's slides and seminars, first choose your course materials folder in ⚙ Settings → Library (for example{" "}
+            <code>G:\My Drive\Study\KSE</code>). Its course folders then show up here to choose from.
+          </p>
+        ) : (
+          <>
+            <p className="hint">
+              {changing
+                ? `Now: ${props.kseCourse}. Choose another folder; the topics you have stay.`
+                : "Link this course's KSE folder, so the tutor teaches from your slides and seminars and can keep the topics up to date."}
+            </p>
+            <div className="row">
+              <select value={link} onChange={(e) => setLink(e.target.value)} aria-label="KSE course">
+                <option value="">Choose a KSE course…</option>
+                {props.kseCourses.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="primary"
+                disabled={!link || link === props.kseCourse}
+                onClick={() =>
+                  void api.linkMaterials(props.slug, link).then(
+                    () => {
+                      setChanging(false);
+                      setLink("");
+                      props.onTopicsChanged();
+                    },
+                    (e: Error) => setError(e.message),
+                  )
+                }
+              >
+                Link
+              </button>
+              {changing && (
+                <button type="button" className="ghost" onClick={() => setChanging(false)}>
+                  Cancel
+                </button>
+              )}
+            </div>
+          </>
+        )}
         {error && <p className="error-text">{error}</p>}
       </section>
     );
@@ -97,7 +123,12 @@ export function MaterialsBox(props: {
       </div>
       <p className="hint">
         KSE folder: {props.kseCourse}
-        {st && !st.found && " — not found on this computer"}
+        {st && !st.found && " — not found on this computer"}{" "}
+        {!running && props.kseCourses.length > 0 && (
+          <button type="button" className="link-button" onClick={() => setChanging(true)}>
+            change
+          </button>
+        )}
         {st?.lastChecked && ` · last checked ${practiceDate(st.lastChecked).toLowerCase()}`}
         {p && !running && (p.firstCheck ? ` · ${p.added} files, not read yet` : changes ? ` · ${what} since then` : " · up to date")}
       </p>

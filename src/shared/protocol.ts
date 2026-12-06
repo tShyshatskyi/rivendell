@@ -74,7 +74,9 @@ export type ServerMsg =
   /** Another screen took over; this one is closed with code 4001 right after. */
   | { t: "replaced"; by: string }
   /** This computer let the lesson go: continue it on the other one. */
-  | { t: "handed_over"; topic: string };
+  | { t: "handed_over"; topic: string }
+  /** Courses, topics or folders changed: screens showing the library load it again. */
+  | { t: "library_changed" };
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }

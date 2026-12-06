@@ -636,6 +636,12 @@ export async function startServer(
       res.writeHead(204).end();
       return;
     }
+    // a change to the library or the folders that went through: every open screen loads it again
+    if (req.method !== "GET" && (u.pathname.startsWith("/api/library") || u.pathname === "/api/place")) {
+      res.once("finish", () => {
+        if (res.statusCode < 400) send({ t: "library_changed" });
+      });
+    }
     // ---- library: Home, courses, topics, saved practice
     if (u.pathname === "/api/library" && req.method === "GET") {
       const courses = listLibrary();

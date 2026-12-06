@@ -15,6 +15,8 @@ export function CoursePage(props: {
   onStartSession(s: SessionRequest): void;
   onReview(sessionId: string): void;
   onContinue(sessionId: string): void;
+  /** Goes up when the library changed: load the course again. */
+  version: number;
 }) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function CoursePage(props: {
   const load = useCallback(() => api.course(props.slug).then(setCourse, () => setError("Couldn't load this course.")), [props.slug]);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, props.version]);
 
   const add = async () => {
     if (!newTopic.trim()) return;
@@ -115,6 +117,7 @@ export function CoursePage(props: {
             slug={props.slug}
             kseCourse={course.kseCourse}
             kseCourses={props.kseCourses}
+            version={props.version}
             onTopicsChanged={() => void load()}
             onNewTopics={setFreshTitles}
           />
