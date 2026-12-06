@@ -169,6 +169,10 @@ async function main() {
     const quick = await page.$$eval(".quick", (els) => els.map((e) => (e as HTMLElement).innerText));
     note(`quick verdicts: ${quick.join(" | ") || "none"}`);
     const framesBefore = await page.evaluate(() => (window as unknown as { __rivendellBoard: { getSceneElements(): { type: string }[] } }).__rivendellBoard.getSceneElements().filter((e) => e.type === "frame").length);
+    // a real student spends minutes on a task: give the helper time to prepare the next step
+    const pause = Number(process.env.E2E_NEXT_PAUSE_MS ?? 90000);
+    note(`waiting ${pause / 1000}s before Next (student working)`);
+    await page.waitForTimeout(pause);
     const tNext = Date.now();
     await page.click("text=Next");
     await waitFor(

@@ -42,3 +42,8 @@ shows lecture slides on the board, and uses `*_answers.pdf` only as reference so
   `materials_read` (pdf.js) instead.
 - `ENABLE_TOOL_SEARCH=false` is set for the agent; the board tools are called directly without an extra
   tool-search step in the observed runs.
+
+## Phase 2 findings (2026-12-06, live, KSE Macro course)
+- Next with a prepared step: new frames on the board in **0.6 s** (was 55 s through the tutor) once the student has spent ~1.5 min on the task; pressed earlier, it falls back to the tutor.
+- The tutor adds flashcards on its own; the "where is your mistake?" card shows while it checks; it uses the answer box for numeric tasks.
+- Check → first feedback text: 20–24 s (the wait card covers this gap).
