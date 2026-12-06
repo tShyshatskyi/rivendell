@@ -341,6 +341,11 @@ export async function startServer(
       }
       return void json(res, 200, { host: remoteHost, serving, here: access === "local" ? LOCAL_DEVICE : device?.name });
     }
+    if (u.pathname === "/help/remote-access") {
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      createReadStream(path.join(ROOT, "docs", "remote-access.md")).pipe(res);
+      return;
+    }
     if (u.pathname === "/api/ping") {
       res.writeHead(200, { "content-type": "text/plain" }).end("rivendell");
       return;

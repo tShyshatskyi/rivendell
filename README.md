@@ -27,6 +27,18 @@ shows lecture slides on the board, and uses `*_answers.pdf` only as reference so
 - **Wait cards.** If the tutor works for more than 3 s, the chat shows a flashcard from this lesson (the tutor writes them as it teaches; saved in the course folder as `cards.json`), or, right after Check, asks where you think your mistake is. Your guess is passed to the tutor.
 - **Prepared next step.** While you solve a task, a helper session draws the next explanation and task in advance, so Next shows them at once. It uses extra subscription usage; turn it off with `RIVENDELL_PREFETCH=0`.
 
+### The Ent
+The tutor's face is the **Lorekeeper**, an old tree spirit above the chat. It listens while you work, strokes its
+beard while the tutor thinks, cheers when your answer is correct, and dozes off after 5 quiet minutes (any touch wakes
+it). Come back after two days or more and you'll find it asleep. Click it to shrink it to a small head. Each course has
+its own Ent (`ent.json` in the course folder); it will grow with your mastery once the other growth stages are drawn.
+
+**⇄** in the top bar (or ⚙ Settings) moves the chat to the other side of the board, for example if you're left-handed.
+
+### Use it from your tablet
+Rivendell stays on your PC; a tablet or second laptop can use it from anywhere through Tailscale, after a one-time
+pairing in ⚙ Settings. Step-by-step guide: [docs/remote-access.md](docs/remote-access.md) (also linked in Settings).
+
 ## Live check
 `npx tsx scripts/e2e-lesson.ts --course "<course folder>"` runs a real lesson in headless Chrome
 (set `CHROME_PATH` if Chrome is elsewhere) and saves screenshots and a timing log to `.superpowers/e2e/`.

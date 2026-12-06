@@ -99,6 +99,14 @@ describe("remote access", () => {
     expect((await call("GET", "/api/courses", { ...REMOTE, cookie })).status).toBe(401);
   });
 
+  it("serves the setup guide, even to a device that isn't paired yet", async () => {
+    for (const h of [{ host: "127.0.0.1" }, REMOTE]) {
+      const r = await call("GET", "/help/remote-access", h);
+      expect(r.status).toBe(200);
+      expect(r.body).toContain("tailscale serve");
+    }
+  });
+
   it("reports the remote address", async () => {
     const r = JSON.parse((await call("GET", "/api/remote", { host: "127.0.0.1" })).body);
     expect(r.host).toBe(HOST);
