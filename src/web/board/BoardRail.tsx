@@ -1,9 +1,6 @@
-// On the tablet (board only): the lesson buttons on the side of the free hand, and the tutor's latest words, so the
-// student rarely has to look up at the PC for short things.
-import { Rich } from "../chat/Chat";
-import { useEffect, useState } from "react";
+// On the tablet (board only): the lesson buttons on the side of the free hand. The tutor's words are in TutorPanel.
+import { useState } from "react";
 import type { LessonAction } from "../../shared/protocol";
-import type { ChatItem } from "../chat/Chat";
 
 const CONFIDENCE = [
   { n: 1, label: "Guessing" },
@@ -12,66 +9,18 @@ const CONFIDENCE = [
   { n: 4, label: "Certain" },
 ] as const;
 
-/** The tutor's last message, first ~2 lines' worth; long text stays on the PC. */
-/** Shortened for the banner: at the end of the last sentence that fits (if it isn't too short), else at a whole word. */
-function shorten(plain: string, max: number): { text: string; cut: boolean } {
-  if (plain.length <= max) return { text: plain, cut: false };
-  const head = plain.slice(0, max + 1);
-  let end = -1;
-  for (const m of head.matchAll(/[.?!](?=\s)/g)) {
-    // "Q2." or "1." is a label, not the end of a sentence
-    const word = /\S*$/.exec(head.slice(0, m.index))![0];
-    if (!/^[A-Za-z]?\d+$/.test(word)) end = m.index! + 1;
-  }
-  if (end >= max * 0.5) return { text: `${plain.slice(0, end)} …`, cut: true };
-  return { text: `${plain.slice(0, max).replace(/\s\S*$/, "")} …`, cut: true };
-}
-
-export function latestTutorWords(items: readonly ChatItem[], max = 200): { text: string; cut: boolean } | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if (it.kind === "quick") return { text: it.text, cut: false };
-    if (it.kind === "agent" && it.text.trim()) {
-      const plain = it.text.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
-      return shorten(plain, max);
-    }
-    if (it.kind === "user") return null; // the student spoke last: nothing new from the tutor yet
-  }
-  return null;
-}
-
 export function BoardRail(props: {
   side: "left" | "right";
   onSwitchSide(): void;
-  items: readonly ChatItem[];
   busy: boolean;
   inLesson: boolean;
   onAction(action: LessonAction, confidence?: 1 | 2 | 3 | 4): void;
   onMySpace(): void;
 }) {
   const [asking, setAsking] = useState(false);
-  const [open, setOpen] = useState(false);
-  const words = latestTutorWords(props.items);
-  const full = open ? [...props.items].reverse().find((i) => i.kind === "agent") : null;
-  useEffect(() => setOpen(false), [words?.text]);
 
   return (
     <>
-      {(words || props.busy) && (
-        <button type="button" className={`rail-words${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={words?.cut ? "Show the whole message" : undefined}>
-          <span className="rail-who">Tutor</span>
-          {props.busy && !words ? (
-            "is thinking…"
-          ) : open && full?.kind === "agent" ? (
-            <Rich text={full.text.trim()} />
-          ) : (
-            <>
-              {words?.text}
-              {words?.cut && <span className="rail-more">tap for more</span>}
-            </>
-          )}
-        </button>
-      )}
       <nav className={`board-rail ${props.side}`} aria-label="Lesson">
         {asking ? (
           <>

@@ -5,6 +5,7 @@ import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
 import { WaitCard, type Flashcard } from "./wait/WaitCard";
+import { PANEL_W, TutorPanel } from "./board/TutorPanel";
 import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
@@ -138,6 +139,11 @@ export function App() {
   const [view, setView] = useState<View>({ k: "home" });
   type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
   const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
+  /** The tutor's panel is open over the tablet's board: keep the frame the student works on clear of it. */
+  const [panelOpen, setPanelOpen] = useState(false);
+  useEffect(() => {
+    if (role === "board") requestAnimationFrame(() => board.current?.reveal(taskFrame));
+  }, [panelOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // a lesson starts with the Ent small, leaving room for the chat (a click shows it again)
   const lessonId = lessonInfo?.sessionId;
   useEffect(() => {
@@ -373,6 +379,26 @@ export function App() {
     location.href = location.pathname; // reconnect in the new role (and drop a ?board from the address)
   };
 
+  const waitNode =
+            wait && (
+              <WaitCard
+                mode={wait.mode}
+                card={wait.card}
+                busy={status === "busy"}
+                onGuess={(text) => {
+                  conn.current?.send({ t: "guess", text });
+                  setWait(null);
+                  if (status === "busy") conn.current?.send({ t: "card_next" });
+                }}
+                onGrade={(id, grade) => {
+                  conn.current?.send({ t: "card_grade", id, grade });
+                  setWait(null);
+                  if (status === "busy") conn.current?.send({ t: "card_next" });
+                }}
+                onClose={() => setWait(null)}
+              />
+            );
+
   return (
     <div className={`app${barHidden ? " bar-hidden" : ""}${role === "board" ? " role-board" : ""}${role === "desk" ? " role-desk" : ""}`}>
       <header className="topbar">
@@ -461,7 +487,7 @@ export function App() {
                 onToggle={toggleEnt}
               />
               {plan && <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live />}
-              {card && <TaskCard card={card} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
+              {card && <TaskCard card={card} brief={card.frameId !== null} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
             </>
           }
           hasTask={taskFrame !== null}
@@ -476,26 +502,7 @@ export function App() {
           inLesson={!!lessonInfo}
           onMySpace={() => conn.current?.send({ t: "my_space" })}
           onAction={doAction}
-          waitCard={
-            wait && (
-              <WaitCard
-                mode={wait.mode}
-                card={wait.card}
-                busy={status === "busy"}
-                onGuess={(text) => {
-                  conn.current?.send({ t: "guess", text });
-                  setWait(null);
-                  if (status === "busy") conn.current?.send({ t: "card_next" });
-                }}
-                onGrade={(id, grade) => {
-                  conn.current?.send({ t: "card_grade", id, grade });
-                  setWait(null);
-                  if (status === "busy") conn.current?.send({ t: "card_next" });
-                }}
-                onClose={() => setWait(null)}
-              />
-            )
-          }
+          waitCard={waitNode}
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
         <ChatResizer side={chatSide} width={chatWidth} onChange={setChatWidth} onDone={(w) => writeChatWidth(localStorage, w)} />
@@ -506,7 +513,13 @@ export function App() {
           readOnly={role === "desk"}
           insets={
             role === "board"
-              ? { left: railSide === "left" ? 200 : 70, right: railSide === "right" ? 200 : 20, top: 100, bottom: 110 }
+              ? {
+                  // the lesson buttons on one side, the tutor's panel (when open) on the other
+                  left: railSide === "left" ? 200 : panelOpen ? PANEL_W + 30 : 70,
+                  right: railSide === "right" ? 200 : panelOpen ? PANEL_W + 30 : 20,
+                  top: 100,
+                  bottom: 110,
+                }
               : { left: 240, top: 90, right: 20, bottom: 70 } // the pen style panel opens on the left
           }
         >
@@ -514,7 +527,6 @@ export function App() {
             <BoardRail
               side={railSide}
               onSwitchSide={switchRail}
-              items={items}
               busy={status === "busy"}
               inLesson={!!lessonInfo}
               onAction={(a, c) => doAction(a, c)}
@@ -541,10 +553,18 @@ export function App() {
             </div>
           )}
           {role === "desk" && <div className="desk-note">✎ You write on the tablet · this is a live copy</div>}
-          {role === "board" && card?.choices && card.picked === undefined && (
-            <div className="board-card">
-              <TaskCard card={card} compact onPick={(index) => conn.current?.send({ t: "choice", index })} />
-            </div>
+          {role === "board" && (
+            <TutorPanel
+              side={railSide === "left" ? "right" : "left"}
+              items={items}
+              busy={status === "busy"}
+              mood={mood}
+              stage={ent.stage}
+              card={card}
+              onPick={(index) => conn.current?.send({ t: "choice", index })}
+              wait={waitNode}
+              onOpenChange={setPanelOpen}
+            />
           )}
           {role !== "board" && lessonInfo && !slidesOpen && (
             <button type="button" className="slides-open" onClick={() => setSlidesOpen(true)} title="Read the course slides; put a page on the board to write on it">

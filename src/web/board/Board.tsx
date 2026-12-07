@@ -24,6 +24,8 @@ export type BoardHandle = {
   mirror(elements: unknown[], files: Record<string, unknown> | undefined, reset: boolean): void;
   /** The desk: move the view to the frame the tutor is on. */
   follow(frameId: string): void;
+  /** Bring a frame (default: the newest) back into the clear part of the screen, e.g. after a panel opened over it. */
+  reveal(frameId?: string | null): void;
   /** What changed since the last call, for the server (the screen that edits the board). */
   changes(): { elements: unknown[]; files: Record<string, unknown> };
   /** Forget what was sent: everything counts as changed next time. */
@@ -368,6 +370,13 @@ export function Board({
         a.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
         if (pendingFollow.current && scrollTo(a, pendingFollow.current)) pendingFollow.current = null;
       });
+    },
+    reveal(frameId) {
+      const a = apiRef.current;
+      if (!a) return;
+      const frames = a.getSceneElements().filter((e) => e.type === "frame");
+      const id = frameId ?? frames[frames.length - 1]?.id;
+      if (id) scrollTo(a, id);
     },
     follow(frameId) {
       chain.current = chain.current.then(async () => {

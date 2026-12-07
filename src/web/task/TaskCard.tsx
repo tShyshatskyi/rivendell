@@ -9,13 +9,14 @@ export function currentPart(card: Card): number {
   return card.parts ? card.parts.findIndex((p) => !p.done) : -1;
 }
 
-export function TaskCard(props: { card: Card; compact?: boolean; onPick(i: number): void }) {
+/** brief: the statement stands on the board, so the card shows only the title and the parts. */
+export function TaskCard(props: { card: Card; compact?: boolean; brief?: boolean; onPick(i: number): void }) {
   const c = props.card;
   const cur = currentPart(c);
   return (
     <section className={`task-card${props.compact ? " compact" : ""}${c.choices ? " choice" : ""}`} aria-label="Task">
       <div className="task-title">{c.title}</div>
-      {c.statement && <p className="task-statement">{c.statement}</p>}
+      {c.statement && !props.brief && <p className="task-statement">{c.statement}</p>}
       {c.parts && c.parts.length > 0 && (
         <ol className="task-parts">
           {c.parts.map((p, i) => (
