@@ -104,27 +104,61 @@ const MARK_HINT =
 
 type Mark = { box: number[]; kind: "circle" | "underline" | "strike" | "tick" | "cross"; label?: string; color?: "red" | "green" | "orange" | "blue" };
 
-/** Excalidraw skeletons for one teacher's mark on the board area `b` the snapshot image showed. */
-export function markSkeleton(m: Mark, b: { x: number; y: number; w: number; h: number }): unknown[] {
-  const [l, t, r, bt] = m.box;
-  const x0 = b.x + Math.min(l, r) * b.w;
-  const x1 = b.x + Math.max(l, r) * b.w;
-  const y0 = b.y + Math.min(t, bt) * b.h;
-  const y1 = b.y + Math.max(t, bt) * b.h;
-  const color = COLORS[m.color ?? (m.kind === "tick" ? "green" : "red")];
-  const pen = { strokeColor: color, strokeWidth: 2, roughness: 1 };
+/** Width of the margin right of the work where the marks' labels go (the feedback frame starts 200 px further). */
+const MARGIN_W = 170;
+
+/**
+ * Excalidraw skeletons for a teacher's marks on the board area `b` the snapshot image showed. On the writing itself only
+ * thin, see-through marks and a small number; each label goes in the margin right of the work, joined to its mark by
+ * a dashed line, so nothing is written over the student's text.
+ */
+export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: number; h: number }, ink: { x: number; y: number; w: number; h: number }[] = []): unknown[] {
   const out: unknown[] = [];
   const pad = 10;
-  if (m.kind === "circle") out.push({ type: "ellipse", x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, backgroundColor: "transparent", ...pen });
-  else if (m.kind === "underline") out.push({ type: "line", x: x0, y: y1 + 6, points: [[0, 0], [x1 - x0, 0]], ...pen });
-  else if (m.kind === "strike") out.push({ type: "line", x: x0, y: y1, points: [[0, 0], [x1 - x0, y0 - y1]], ...pen });
-  const sign = m.kind === "tick" ? "✓" : m.kind === "cross" ? "✗" : "";
-  const size = 26;
-  const text = [sign, m.label?.trim()].filter(Boolean).join(" ");
-  if (text) {
-    const box = textBox(text, size, 420);
-    const ty = m.kind === "underline" ? y1 - box.h / 2 : (y0 + y1) / 2 - box.h / 2;
-    out.push({ type: "text", x: x1 + (m.kind === "circle" ? pad + 12 : 14), y: ty, text: box.wrapped, fontSize: size, strokeColor: color });
+  const marginX = b.x + b.w + 20;
+  let nextFree = -Infinity; // the margin fills top to bottom
+  const sorted = [...marks].sort((m1, m2) => Math.min(m1.box[1], m1.box[3]) - Math.min(m2.box[1], m2.box[3]));
+  for (const m of sorted) {
+    const [l, t, r, bt] = m.box;
+    const x0 = b.x + Math.min(l, r) * b.w;
+    const x1 = b.x + Math.max(l, r) * b.w;
+    const y0 = b.y + Math.min(t, bt) * b.h;
+    const y1 = b.y + Math.max(t, bt) * b.h;
+    const color = COLORS[m.color ?? (m.kind === "tick" ? "green" : "red")];
+    const pen = { strokeColor: color, strokeWidth: 2, roughness: 1, opacity: 75 };
+    let right = x1; // where the leader starts
+    if (m.kind === "circle") {
+      out.push({ type: "ellipse", x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, backgroundColor: "transparent", ...pen });
+      right = x1 + pad;
+    } else if (m.kind === "underline") out.push({ type: "line", x: x0, y: y1 + 6, points: [[0, 0], [x1 - x0, 0]], ...pen });
+    else if (m.kind === "strike") out.push({ type: "line", x: x0, y: (y0 + y1) / 2, points: [[0, 0], [x1 - x0, 0]], ...pen, strokeWidth: 1.5, opacity: 60 });
+    else {
+      out.push({ type: "text", x: x1 + 6, y: (y0 + y1) / 2 - 16, text: m.kind === "tick" ? "✓" : "✗", fontSize: 26, strokeColor: color });
+      right = x1 + 30;
+    }
+    const label = m.label?.trim();
+    if (!label) continue;
+    // the mistake's number right at the mark, small, at its top-right corner
+    const num = /^(\d+)\s*[:.)—-]/.exec(label)?.[1];
+    if (num) {
+      out.push({ type: "text", x: right + 4, y: y0 - pad - 22, text: num, fontSize: 20, strokeColor: color });
+      right += 22;
+    }
+    const size = 20;
+    let box = textBox(label, size, MARGIN_W);
+    const ly = Math.max(nextFree, (y0 + y1) / 2 - box.h / 2);
+    // just right of whatever is on the board at the label's height (the student's line, a table…), if it fits in the
+    // frame; else in the margin beside the frame
+    const level = ink.filter((o) => o.y < ly + box.h + 10 && o.y + o.h > ly - 10 && o.x < b.x + b.w && o.x + o.w > b.x);
+    let lx = Math.max(right, ...level.map((o) => o.x + o.w)) + 30;
+    const room = b.x + b.w - 20 - lx;
+    if (room >= MARGIN_W) box = textBox(label, size, Math.min(320, room));
+    else lx = marginX;
+    nextFree = ly + box.h + 8;
+    out.push({ type: "text", x: lx, y: ly, width: box.w, text: box.wrapped, fontSize: size, strokeColor: color });
+    const my = m.kind === "underline" ? y1 + 6 : (y0 + y1) / 2;
+    const ty = ly + Math.min(box.h, size * 1.3) / 2;
+    out.push({ type: "line", x: right + 4, y: my, points: [[0, 0], [lx - 8 - (right + 4), ty - my]], strokeColor: color, strokeWidth: 1, strokeStyle: "dashed", opacity: 45, roughness: 0 });
   }
   return out;
 }
@@ -404,7 +438,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_mark",
     {
       description:
-        "Mark the student's own writing like a teacher with a red pen, right where it is: circle a mistake, underline a step worth a second look, strike out what is wrong, tick what is right. Boxes are fractions (0–1) of the image your last board_snapshot returned: [left, top, right, bottom]. Give a mistake a short label (\"1: 1/0.2 = 5\"), and say more, with what to revise, in board_annotate (its notes go beside the work).",
+        "Mark the student's own writing like a teacher with a red pen, right where it is: circle a mistake, underline a step worth a second look, strike out what is wrong, tick what is right. Boxes are fractions (0–1) of the image your last board_snapshot returned: [left, top, right, bottom]. Give a mistake a short numbered label (\"1: 1/0.2 = 5\"): the number goes at the mark, the label in the margin beside the work, so nothing is written over the student's text. Say more, with what to revise, in board_annotate (its notes go beside the work).",
       inputSchema: {
         frameId: z.string().optional().describe("The frame (or \"work\") you looked at; default: your last snapshot"),
         marks: z
@@ -425,7 +459,13 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         const key = frameId ?? hub.lastShot;
         const b = key ? hub.shots.get(key) : undefined;
         if (!key || !b) throw new Error("Look at the work first with board_snapshot: marks are placed on the image it returns.");
-        const skeleton = marks.flatMap((m) => markSkeleton(m, b));
+        // what is already on the board there, so labels go beside it, not over it
+        const ink = hub
+          .scene()
+          .elements.filter((e) => !e.isDeleted && e.type !== "frame")
+          .map((e) => ({ x: Number(e.x), y: Number(e.y), w: Number(e.width), h: Number(e.height) }))
+          .filter((o) => [o.x, o.y, o.w, o.h].every(Number.isFinite) && o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.h && o.y + o.h > b.y);
+        const skeleton = marksSkeleton(marks, b, ink);
         const frame = key !== "work" && L.get(key) ? key : null;
         await send([{ op: "elements", frameId: frame, skeleton }]);
         return ok(`${marks.length} mark${marks.length > 1 ? "s" : ""} on the work`);

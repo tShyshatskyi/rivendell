@@ -502,7 +502,7 @@ export function App() {
           insets={
             role === "board"
               ? { left: railSide === "left" ? 200 : 70, right: railSide === "right" ? 200 : 20, top: 100, bottom: 110 }
-              : { left: 70, top: 90, right: 20, bottom: 70 }
+              : { left: 240, top: 90, right: 20, bottom: 70 } // the pen style panel opens on the left
           }
         >
           {role === "board" && (
