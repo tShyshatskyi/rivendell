@@ -59,6 +59,49 @@ function niceTicks(min: number, max: number, count = 5): number[] {
   return ticks;
 }
 
+/** Ticks for an axis: the regular nice ones, plus the coordinates of labelled points (marked), which push aside a
+ * regular tick too close to them. */
+export function axisTicks(min: number, max: number, pointValues: number[]): { v: number; point: boolean }[] {
+  const near = (max - min) * 0.045;
+  const pts = [...new Set(pointValues.filter((v) => v > min + 1e-9 && v <= max + 1e-9).map((v) => +v.toFixed(6)))];
+  const regular = niceTicks(min, max).filter((t) => !pts.some((p) => Math.abs(p - t) < near));
+  return [...regular.map((v) => ({ v, point: false })), ...pts.map((v) => ({ v, point: true }))].sort((a, b) => a.v - b.v);
+}
+
+/** A round number at or above v (for an axis end). */
+function niceCeil(v: number): number {
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(v) || 1)));
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * mag >= v - 1e-9) return m * mag;
+  return 10 * mag;
+}
+
+/**
+ * The y range to draw: the spec's, made taller when a curve goes a little over the top (so its peak is not cut off).
+ * A curve far over the top (an asymptote) leaves it as it is.
+ */
+export function fittedRange(spec: Pick<PlotSpec, "xRange" | "yRange" | "curves" | "points">): [number, number] {
+  const [x0, x1] = spec.xRange;
+  const [y0, y1] = spec.yRange;
+  let top = -Infinity;
+  for (const c of spec.curves ?? []) {
+    let f: EvalFunction;
+    try {
+      f = compileExpr(c.expr);
+    } catch {
+      continue;
+    }
+    const lo = c.domain?.[0] ?? x0;
+    const hi = c.domain?.[1] ?? x1;
+    for (let k = 0; k <= 200; k++) {
+      const v = evalAt(f, lo + ((hi - lo) * k) / 200);
+      if (Number.isFinite(v)) top = Math.max(top, v);
+    }
+  }
+  for (const p of spec.points ?? []) if (Number.isFinite(p.y)) top = Math.max(top, p.y);
+  if (top > y1 && top <= y1 + 0.6 * (y1 - y0)) return [y0, niceCeil(top + (y1 - y0) * 0.04)];
+  return [y0, y1];
+}
+
 type Anchor = "start" | "middle" | "end";
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type Label = { text: string; size: number; bold?: boolean; color: string; tries: [number, number, Anchor][]; fits?: (b: Box) => boolean };
@@ -131,7 +174,7 @@ function fmt(n: number): string {
 
 export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height: number } {
   const [x0, x1] = spec.xRange;
-  const [y0, y1] = spec.yRange;
+  const [y0, y1] = fittedRange(spec);
   if (!(x1 > x0) || !(y1 > y0)) throw new PlotError("xRange and yRange must be [min, max] with min < max");
 
   // room on the right for the names hung at the curves' ends and the x-axis name
@@ -194,15 +237,17 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
   }
 
   // grid + ticks
-  const xt = niceTicks(x0, x1);
-  const yt = niceTicks(y0, y1);
-  for (const t of xt) {
-    parts.push(`<line x1="${r(sx(t))}" y1="${m.t}" x2="${r(sx(t))}" y2="${m.t + ph}" stroke="#f1f3f5"/>`);
-    parts.push(`<text x="${r(sx(t))}" y="${m.t + ph + 18}" text-anchor="middle" font-size="12" fill="#868e96">${fmt(t)}</text>`);
+  // a labelled point's coordinates are ticks too (darker), so the numbers in the text can be read off the axes
+  const xt = axisTicks(x0, x1, (spec.points ?? []).map((p) => p.x));
+  const yt = axisTicks(y0, y1, (spec.points ?? []).map((p) => p.y));
+  const tickStyle = (point: boolean) => (point ? `font-size="13" font-weight="700" fill="#343a40"` : `font-size="12" fill="#868e96"`);
+  for (const { v: t, point } of xt) {
+    if (!point) parts.push(`<line x1="${r(sx(t))}" y1="${m.t}" x2="${r(sx(t))}" y2="${m.t + ph}" stroke="#f1f3f5"/>`);
+    parts.push(`<text x="${r(sx(t))}" y="${m.t + ph + 18}" text-anchor="middle" ${tickStyle(point)}>${fmt(t)}</text>`);
   }
-  for (const t of yt) {
-    parts.push(`<line x1="${m.l}" y1="${r(sy(t))}" x2="${m.l + pw}" y2="${r(sy(t))}" stroke="#f1f3f5"/>`);
-    parts.push(`<text x="${m.l - 8}" y="${r(sy(t) + 4)}" text-anchor="end" font-size="12" fill="#868e96">${fmt(t)}</text>`);
+  for (const { v: t, point } of yt) {
+    if (!point) parts.push(`<line x1="${m.l}" y1="${r(sy(t))}" x2="${m.l + pw}" y2="${r(sy(t))}" stroke="#f1f3f5"/>`);
+    parts.push(`<text x="${m.l - 8}" y="${r(sy(t) + 4)}" text-anchor="end" ${tickStyle(point)}>${fmt(t)}</text>`);
   }
   // axes (at 0 if visible, else at the edge)
   const ax = x0 <= 0 && 0 <= x1 ? sx(0) : m.l;
