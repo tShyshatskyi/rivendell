@@ -35,6 +35,22 @@ export function courseProgress(c: Pick<CourseFile, "topics">): number {
   return c.topics.reduce((sum, t) => sum + (t.level ? LEVEL_WEIGHT[t.level] : 0), 0) / c.topics.length;
 }
 
+/**
+ * The course as the student has got with it: a topic with no level yet that already had a lesson (from before the
+ * tutor wrote summaries, or a lesson left before its wrap-up) counts as introduced, not as not started.
+ */
+export function withPractised(c: CourseFile, sessions: readonly Pick<SessionMeta, "topic" | "messages">[]): CourseFile {
+  // a lesson where something was said, not one just opened
+  const studied = new Set(sessions.filter((s) => s.messages >= 3).flatMap((s) => [s.topic, ...s.topic.split(/,\s*/)]).map((t) => t.trim().toLowerCase()));
+  return { ...c, topics: c.topics.map((t) => (t.level || !studied.has(t.title.toLowerCase()) ? t : { ...t, level: "introduced" as const })) };
+}
+
+/** Read a course with its practised topics counted (see withPractised). */
+export function readCourseProgress(slug: string): CourseFile | null {
+  const c = readCourse(slug);
+  return c ? withPractised(c, listSessions(slug)) : null;
+}
+
 /** The Ent's stage (1 acorn … 7 ancient) for the course's progress: it grows as the course is learned. */
 export function stageFor(progress: number): number {
   return 1 + Math.round(Math.max(0, Math.min(1, progress)) * 6);
@@ -285,9 +301,10 @@ export function listLibrary(): CourseSummary[] {
   }
   const out: CourseSummary[] = [];
   for (const slug of slugs) {
-    const c = readCourse(slug);
-    if (!c) continue;
+    const raw = readCourse(slug);
+    if (!raw) continue;
     const sessions = listSessions(slug);
+    const c = withPractised(raw, sessions);
     const ent = readEnt(path.join(coursesDir(), slug));
     const last = [sessions[0]?.updated, ent.lastSeen].filter((x): x is string => !!x).sort().pop() ?? null;
     out.push({

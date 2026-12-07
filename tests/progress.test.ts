@@ -50,3 +50,25 @@ describe("how far a course is, and the Ent that grows with it", () => {
     expect(readCourse("micro")!.topics.map((t) => t.title)).toContain("Price ceilings");
   });
 });
+
+describe("courses from before the summaries", () => {
+  it("a topic that already had a lesson counts as introduced, so an old course's Ent doesn't shrink to an acorn", async () => {
+    const { withPractised } = await import("../src/server/courses");
+    const c = {
+      title: "Micro",
+      topics: [
+        { id: "a", title: "Elasticity", created: "" },
+        { id: "b", title: "Tax incidence", created: "" },
+        { id: "c", title: "Price controls", created: "" },
+        { id: "d", title: "Surplus", created: "", level: "mastered" as const },
+      ],
+    };
+    const out = withPractised(c, [
+      { topic: "elasticity", messages: 12 },
+      { topic: "Tax incidence, Surplus", messages: 30 },
+      { topic: "Price controls", messages: 0 }, // just opened: not studied yet
+    ]);
+    expect(out.topics.map((t) => t.level)).toEqual(["introduced", "introduced", undefined, "mastered"]);
+    expect(courseProgress(out)).toBeGreaterThan(courseProgress(c));
+  });
+});

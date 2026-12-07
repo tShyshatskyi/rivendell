@@ -24,7 +24,7 @@ import { classify, listCourses, listMaterials, materialsRoot, resolveMaterial } 
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
-import { BOARD_LIMIT, SessionRecorder, addTopic, courseProgress, stageFor, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
+import { BOARD_LIMIT, SessionRecorder, addTopic, courseProgress, readCourseProgress, stageFor, withPractised, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
 import { computeStats } from "./stats";
 import { BEAT_MS, Presence, type HandOver } from "./presence";
 import { currentLibrary, moveDeviceFiles, readPlace, useLibrary, writePlace } from "./place";
@@ -399,7 +399,7 @@ export async function startServer(
     send({ t: "reset" });
     const ent = touchEnt(workspace, new Date());
     // the Ent grows with the course's progress (a new course starts as an acorn)
-    entMsg = { t: "ent", stage: stageFor(courseProgress(readCourse(slug) ?? { topics: [] })), awayDays: ent.awayDays };
+    entMsg = { t: "ent", stage: stageFor(courseProgress(readCourseProgress(slug) ?? { topics: [] })), awayDays: ent.awayDays };
     send(entMsg);
     send(lessonMsg);
     beat();
@@ -707,7 +707,10 @@ export async function startServer(
       const [, slug, kind, id] = courseRoute;
       const course = readCourse(slug);
       if (!course) return void json(res, 404, { error: "no such course" });
-      if (!kind && req.method === "GET") return void json(res, 200, { slug, ...course, sessions: listSessions(slug) });
+      if (!kind && req.method === "GET") {
+        const sessions = listSessions(slug);
+        return void json(res, 200, { slug, ...withPractised(course, sessions), sessions });
+      }
       if (!kind && req.method === "PATCH") {
         let body: { title?: unknown; kseCourse?: unknown };
         try {
@@ -904,7 +907,7 @@ export async function startServer(
           () => (recorder ? { slug: recorder.slug, id: recorder.meta.id } : null),
           (slug) => {
             // the course moved on: its Ent may have grown
-            const c = readCourse(slug);
+            const c = readCourseProgress(slug);
             if (c && entMsg) {
               entMsg = { ...entMsg, stage: stageFor(courseProgress(c)) };
               send(entMsg);
