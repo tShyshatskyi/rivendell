@@ -5,11 +5,14 @@ import { reduceChat, Rich, type ChatItem } from "../chat/Chat";
 import { api, type Practice } from "./api";
 import { durationText, practiceDate } from "./format";
 import { PlanPanel } from "../plan/PlanPanel";
+import { LevelBadge } from "./progress";
 
 export function Review(props: { slug: string; sessionId: string; onBack(): void; onPractiseAgain(topic: string): void; onContinue(): void }) {
   const [p, setP] = useState<Practice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [planFolded, setPlanFolded] = useState(true);
+  /** The tutor's notes first; the whole conversation one tap away. */
+  const [tab, setTab] = useState<"summary" | "chat">("summary");
 
   useEffect(() => {
     api.practice(props.slug, props.sessionId).then(setP, () => setError("Couldn't open this practice."));
@@ -17,6 +20,8 @@ export function Review(props: { slug: string; sessionId: string; onBack(): void;
 
   const items = useMemo(() => (p ? p.chat.reduce<ChatItem[]>(reduceChat, []) : []), [p]);
   const elements = (p?.board?.elements ?? []) as never[];
+  const summary = p?.summary ?? null;
+  const shown = summary ? tab : "chat";
 
   return (
     <div className="review">
@@ -41,7 +46,36 @@ export function Review(props: { slug: string; sessionId: string; onBack(): void;
                 Start over
               </button>
             </div>
-            <div className="review-chat">
+            <div className="review-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={shown === "summary"} className={shown === "summary" ? "on" : ""} onClick={() => setTab("summary")} disabled={!summary}>
+                Summary
+              </button>
+              <button type="button" role="tab" aria-selected={shown === "chat"} className={shown === "chat" ? "on" : ""} onClick={() => setTab("chat")}>
+                Conversation
+              </button>
+            </div>
+            {!summary && <p className="hint">No summary yet: the tutor writes one when the lesson ends (continue the practice and finish it to get one).</p>}
+            {summary && shown === "summary" && (
+              <div className="review-summary">
+                <h3>What you learned</h3>
+                <ul className="review-topics">
+                  {summary.topics.map((t) => (
+                    <li key={t.title}>
+                      <span className="review-topic-title">{t.title}</span> <LevelBadge level={t.level} />
+                      {t.weak?.length ? <div className="topic-weak">Weak spots: {t.weak.join("; ")}</div> : null}
+                    </li>
+                  ))}
+                </ul>
+                {summary.notCovered?.length ? (
+                  <p className="hint">Not covered yet: {summary.notCovered.join("; ")}</p>
+                ) : null}
+                <h3>Notes</h3>
+                <div className="review-notes">
+                  <Rich text={summary.notes} />
+                </div>
+              </div>
+            )}
+            {shown === "chat" && <div className="review-chat">
               {items.map((it, i) =>
                 it.kind === "agent" ? (
                   <div key={i} className="msg agent">
@@ -57,7 +91,7 @@ export function Review(props: { slug: string; sessionId: string; onBack(): void;
                   </div>
                 ) : null,
               )}
-            </div>
+            </div>}
           </>
         )}
       </div>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { EntSprite } from "../ent/EntSprite";
 import type { CourseSummary } from "./api";
 import { lastStudiedText } from "./format";
+import { ProgressBar } from "./progress";
 
 const AWAY_SLEEP_DAYS = 2;
 
@@ -61,6 +62,7 @@ export function CourseCard(props: {
             {c.topics} {c.topics === 1 ? "topic" : "topics"} · {c.sessions} {c.sessions === 1 ? "practice" : "practices"}
           </div>
           <div className="course-meta">{lastStudiedText(c.lastStudied)}</div>
+          <ProgressBar value={c.progress ?? 0} />
           {props.live && <div className="course-live">● lesson running</div>}
         </div>
       </button>

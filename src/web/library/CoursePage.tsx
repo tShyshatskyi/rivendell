@@ -5,6 +5,8 @@ import { DepthPicker, saveDepth, savedDepth } from "./DepthPicker";
 import { api, type CourseDetail } from "./api";
 import { durationText, practiceDate } from "./format";
 import { MaterialsBox } from "./MaterialsBox";
+import { EntSprite } from "../ent/EntSprite";
+import { LevelBadge, ProgressBar, topicsProgress } from "./progress";
 
 
 export function CoursePage(props: {
@@ -118,6 +120,31 @@ export function CoursePage(props: {
             )}
           </h2>
         )}
+        {course && (() => {
+          const p = topicsProgress(course.topics);
+          const done = course.topics.filter((t) => t.level === "mastered").length;
+          const started = course.topics.filter((t) => t.level).length;
+          const checks = course.sessions.reduce((s, x) => s + x.checks, 0);
+          const correct = course.sessions.reduce((s, x) => s + x.correct, 0);
+          return (
+            <section className="course-hero">
+              <div className="course-hero-ent">
+                <EntSprite mood="idle" stage={1 + Math.round(p * 6)} scale={1.1} />
+              </div>
+              <div className="course-hero-stats">
+                <div className="course-hero-head">How far you are</div>
+                <ProgressBar value={p} big />
+                <ul className="course-hero-nums">
+                  <li><b>{started}</b> of {course.topics.length} topics started</li>
+                  <li><b>{done}</b> mastered</li>
+                  <li><b>{course.sessions.length}</b> {course.sessions.length === 1 ? "practice" : "practices"}</li>
+                  {checks > 0 && <li><b>{Math.round((correct / checks) * 100)}%</b> checks right</li>}
+                </ul>
+                <p className="hint">Your Ent grows as the topics move from introduced to practised to mastered (the tutor judges it at the end of each lesson).</p>
+              </div>
+            </section>
+          );
+        })()}
         {course && (
           <MaterialsBox
             slug={props.slug}
@@ -186,7 +213,11 @@ export function CoursePage(props: {
                     )}
                   </span>
                 )}
-                <span className="topic-meta">{count(t.title) ? `${count(t.title)}× practised` : ""}</span>
+                <span className="topic-meta">
+                  <LevelBadge level={t.level} />
+                  {count(t.title) ? ` ${count(t.title)}×` : ""}
+                  {t.weak?.length ? <span className="topic-weak" title={`Still weak:\n${t.weak.join("\n")}`}> · weak: {t.weak.slice(0, 2).join(", ")}</span> : null}
+                </span>
                 {!planning && (
                   <>
                     <button type="button" className="primary" onClick={() => props.onStart(t.title, depth)}>
