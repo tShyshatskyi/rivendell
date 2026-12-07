@@ -35,6 +35,7 @@ async function connect(hub: BoardHub) {
 type ToolResult = { isError?: boolean; content: { type: string; text?: string; data?: string; mimeType?: string }[] };
 const call = async (c: Client, name: string, args: Record<string, unknown>) =>
   (await c.callTool({ name, arguments: args })) as unknown as ToolResult;
+const text = (r: ToolResult) => (r.content as { type: string; text?: string }[]).map((p) => p.text ?? "").join("\n");
 
 describe("board MCP tools", () => {
   let hub: BoardHub;
@@ -149,6 +150,27 @@ describe("board MCP tools", () => {
     expect(sk.find((e) => e.type === "text" && e.text?.includes("1/0.2"))!.x).toBeGreaterThan(300);
     expect(sk.some((e) => e.type === "line" && e.strokeColor === "#f08c00")).toBe(true);
     expect(sk.some((e) => e.type === "text" && e.text === "✓")).toBe(true);
+  });
+
+  it("a task's statement and parts stand at the top of its frame", async () => {
+    browser.ops = [];
+    await call(client, "board_new_frame", { kind: "task", title: "Tax", statement: "Qd = 30 − P, Qs = 2P − 6, t = 6.", parts: ["Find Pb", "Find the buyer's share"] });
+    const els = browser.ops.filter((o) => o.op === "elements") as { skeleton: { text?: string }[] }[];
+    expect(els[0].skeleton[0].text).toMatch(/^Qd = 30 − P[\s\S]*a\) Find Pb[\s\S]*b\) Find the buyer/);
+  });
+
+  it("board_plot refuses a graph whose labels disagree with it, and tells the tutor what a right one shows", async () => {
+    await call(client, "board_new_frame", { kind: "explain", title: "Tax wedge" });
+    browser.ops = [];
+    const curves = [{ expr: "20 - x", label: "Demand" }, { expr: "x", label: "S" }, { expr: "x + 5", label: "S + t" }];
+    const bad = await call(client, "board_plot", { spec: { xRange: [0, 14], yRange: [0, 20], curves, points: [{ x: 7.5, y: 12.5, label: "Pb = 11" }] } });
+    expect(bad.isError).toBe(true);
+    expect(text(bad)).toMatch(/says 11/);
+    expect(browser.ops.some((o) => o.op === "image")).toBe(false);
+    const good = await call(client, "board_plot", { spec: { xRange: [0, 14], yRange: [0, 20], curves, points: [{ x: 7.5, y: 12.5, label: "Pb = 12.5" }] } });
+    expect(good.isError).toBeFalsy();
+    expect(text(good)).toMatch(/Demand and S \+ t cross at \(7\.5, 12\.5\)/);
+    expect(browser.ops.some((o) => o.op === "image")).toBe(true);
   });
 
   it("board_table draws a table (blank cells for the student to fill)", async () => {

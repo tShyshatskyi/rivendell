@@ -270,3 +270,110 @@ export function plotToSvg(spec: PlotSpec): { svg: string; width: number; height:
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${FONT}">${parts.join("")}</svg>`;
   return { svg, width, height };
 }
+
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/**
+ * What a graph really shows, computed from its spec, so what the tutor says and tabulates matches the picture: where
+ * the curves cross, which curves each labelled point is on, which curves are parallel shifts of others. `problems`:
+ * what would make the graph wrong (a point on no curve, a label whose number disagrees with its point, a curve labelled
+ * "shifted up by 5" that is not another curve moved by 5).
+ */
+export function plotFacts(spec: PlotSpec): { facts: string[]; problems: string[] } {
+  const facts: string[] = [];
+  const problems: string[] = [];
+  const [x0, x1] = spec.xRange;
+  const [y0, y1] = spec.yRange;
+  const tolY = Math.abs(y1 - y0) * 0.015;
+  const tolX = Math.abs(x1 - x0) * 0.015;
+  const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+  const cs = (spec.curves ?? []).map((c, i) => ({ name: c.label ?? `curve ${i + 1} (y = ${c.expr})`, f: compileExpr(c.expr), lo: c.domain?.[0] ?? x0, hi: c.domain?.[1] ?? x1 }));
+  const at = (c: (typeof cs)[number], x: number) => (x < c.lo - 1e-9 || x > c.hi + 1e-9 ? NaN : evalAt(c.f, x));
+  const P = (x: number, y: number) => `(${fmt(x)}, ${fmt(y)})`;
+
+  // where curves cross
+  for (let i = 0; i < cs.length; i++) {
+    for (let j = i + 1; j < cs.length; j++) {
+      const [a, b] = [cs[i], cs[j]];
+      const lo = Math.max(a.lo, b.lo);
+      const hi = Math.min(a.hi, b.hi);
+      if (!(hi > lo)) continue;
+      const d = (x: number) => at(a, x) - at(b, x);
+      const roots: number[] = [];
+      const N = 400;
+      let px = lo;
+      let pd = d(lo);
+      for (let k = 1; k <= N && roots.length < 3; k++) {
+        const x = lo + ((hi - lo) * k) / N;
+        const dx = d(x);
+        if (Number.isFinite(pd) && Number.isFinite(dx) && (pd === 0 || pd * dx < 0)) {
+          let [l, r] = [px, x];
+          for (let it = 0; it < 60 && pd !== 0; it++) {
+            const m = (l + r) / 2;
+            if (d(l) * d(m) <= 0) r = m;
+            else l = m;
+          }
+          const root = pd === 0 ? px : (l + r) / 2;
+          if (!roots.some((q) => near(q, root, tolX))) roots.push(root);
+        }
+        px = x;
+        pd = dx;
+      }
+      for (const x of roots) {
+        const y = at(a, x);
+        if (y >= Math.min(y0, y1) - tolY && y <= Math.max(y0, y1) + tolY) facts.push(`${a.name} and ${b.name} cross at ${P(x, y)}`);
+      }
+    }
+  }
+
+  // parallel shifts: f − g the same everywhere
+  const shiftOf = (a: (typeof cs)[number], b: (typeof cs)[number]): number | null => {
+    const lo = Math.max(a.lo, b.lo);
+    const hi = Math.min(a.hi, b.hi);
+    if (!(hi > lo)) return null;
+    const ds = Array.from({ length: 9 }, (_, k) => at(a, lo + ((hi - lo) * k) / 8) - at(b, lo + ((hi - lo) * k) / 8)).filter(Number.isFinite);
+    if (ds.length < 5 || Math.max(...ds) - Math.min(...ds) > tolY * 0.2) return null;
+    const s = ds.reduce((p, q) => p + q, 0) / ds.length;
+    return Math.abs(s) > tolY * 0.2 ? s : null;
+  };
+  for (let i = 0; i < cs.length; i++) {
+    for (let j = 0; j < cs.length; j++) {
+      const s = i === j ? null : shiftOf(cs[i], cs[j]);
+      if (s !== null && s > 0) facts.push(`${cs[i].name} is ${cs[j].name} shifted up by ${fmt(s)}`);
+    }
+  }
+  for (const c of cs) {
+    const m = /shift(?:ed)?\s+(up|down)\s+by\s+(?:[a-z]\w*\s*=\s*)?(-?\d+(?:\.\d+)?)/i.exec(c.name);
+    if (!m) continue;
+    const want = (m[1].toLowerCase() === "up" ? 1 : -1) * Number(m[2]);
+    const base = cs.find((o) => o !== c && (() => {
+      const s = shiftOf(c, o);
+      return s !== null && near(s, want, tolY);
+    })());
+    if (!base) {
+      problems.push(
+        `"${c.name}" is labelled as shifted ${m[1]} by ${m[2]}, but it is not any other curve moved ${m[1]} by ${m[2]} everywhere. Write it as that curve's expression ${want >= 0 ? "+" : "−"} ${Math.abs(want)}.`,
+      );
+    }
+  }
+
+  // labelled points
+  const ends = (spec.segments ?? []).flatMap((s) => [s.from, s.to]);
+  for (const p of spec.points ?? []) {
+    const name = p.label ?? P(p.x, p.y);
+    const on = cs.filter((c) => near(at(c, p.x), p.y, tolY)).map((c) => c.name);
+    const onAxis = near(p.x, x0, tolX) || near(p.y, y0, tolY);
+    const onSeg = ends.some(([x, y]) => near(x, p.x, tolX) && near(y, p.y, tolY));
+    if (on.length) facts.push(`"${name}" ${P(p.x, p.y)} is on ${listed(on)}`);
+    else if (!onAxis && !onSeg && cs.length) {
+      const there = cs.map((c) => `${c.name} has y = ${fmt(at(c, p.x))} at x = ${fmt(p.x)}`).join("; ");
+      problems.push(`"${name}" ${P(p.x, p.y)} is on no curve (${there}).`);
+    }
+    const said = /=\s*(-?\d+(?:\.\d+)?)/.exec(p.label ?? "");
+    if (said) {
+      const n = Number(said[1]);
+      if (!near(n, p.y, tolY) && !near(n, p.x, tolX)) problems.push(`"${name}" says ${said[1]}, but the point is at ${P(p.x, p.y)}.`);
+    }
+  }
+  return { facts, problems };
+}

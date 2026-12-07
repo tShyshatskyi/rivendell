@@ -6,7 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { BoardHub } from "../hub";
 import type { Frame } from "../layout";
 import type { BoardOp } from "../../shared/protocol";
-import { plotToSvg } from "../render/plot";
+import { plotFacts, plotToSvg } from "../render/plot";
 import { texToSvg } from "../render/math";
 import { readFile } from "node:fs/promises";
 import { classify, listMaterials, resolveMaterial } from "../materials";
@@ -214,6 +214,16 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
   async function addImage(frame: Frame, svg: string, w: number, h: number) {
     const pos = L.place(frame.id, w, h);
     await send([{ op: "image", frameId: frame.id, id: randomUUID(), svg, x: pos.x, y: pos.y, w, h }]);
+    return pos;
+  }
+
+  async function writeText(f: Frame, text: string, size: "s" | "m" | "l", color: keyof typeof COLORS) {
+    const fontSize = TEXT_SIZE[size];
+    const box = textBox(text, fontSize, f.w - 80);
+    if (size === "l") L.newRow(f.id);
+    const pos = L.place(f.id, box.w, box.h);
+    if (size === "l") L.newRow(f.id);
+    await send([{ op: "elements", frameId: f.id, skeleton: [{ type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize, strokeColor: COLORS[color] }] }]);
   }
 
   const frameIdArg = z.string().optional().describe("Target frame id; defaults to the most recent frame");
@@ -234,7 +244,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         statement: z
           .string()
           .optional()
-          .describe("For task frames: the full task text with all given data. It is shown large on the student's PC; keep only a short header on the board."),
+          .describe("For task frames: the full task text with all given data. It is written at the top of the task frame (and its parts under it), and shown on the student's screens: don't write it again with board_text."),
         parts: z.array(z.string()).optional().describe("For multi-part tasks: the parts in order (a, b, c…). Tick them off with task_part_done."),
       },
     },
@@ -244,6 +254,9 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         await send([frameOp(f), { op: "focus", frameId: f.id }]);
         if (kind === "explain") hub.setCard(null);
         if (kind === "task") {
+          // the task's text stands at the top of its frame, where the student writes the answer
+          const lines = [statement?.trim(), ...(parts ?? []).map((p, i) => `${String.fromCharCode(97 + i)}) ${p.trim()}`)].filter(Boolean).join("\n");
+          if (lines) await writeText(f, lines, "m", "black");
           hub.setCard({ frameId: f.id, title, statement, parts: parts?.map((text) => ({ text, done: false })) });
           if (answer) hub.answers.set(f.id, { answer, label: answerLabel });
           hub.onTask?.(f.id, answer ? (answerLabel ?? "Final answer") : undefined);
@@ -266,18 +279,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ frameId, text, size, color }) =>
       guarded(async () => {
         const f = await target(frameId);
-        const fontSize = TEXT_SIZE[size ?? "m"];
-        const box = textBox(text, fontSize, f.w - 80);
-        if (size === "l") L.newRow(f.id);
-        const pos = L.place(f.id, box.w, box.h);
-        if (size === "l") L.newRow(f.id);
-        await send([
-          {
-            op: "elements",
-            frameId: f.id,
-            skeleton: [{ type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize, strokeColor: COLORS[color ?? "black"] }],
-          },
-        ]);
+        await writeText(f, text, size ?? "m", color ?? "black");
         return ok("text added");
       }),
   );
@@ -353,15 +355,26 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_plot",
     {
       description:
-        "Draw an exact graph: curves y=f(x), labelled points with dashed guides to the axes, segments, shaded areas between curves (e.g. surplus, deadweight loss). Use for every graph; never sketch graphs with shapes.",
+        "Draw an exact graph: curves y=f(x), labelled points with dashed guides to the axes, segments, shaded areas between curves (e.g. surplus, deadweight loss). Use for every graph; never sketch graphs with shapes. The graph is checked before it is drawn: every labelled point must lie on a curve (or an axis, or a segment's end), a number in a point's label must be its coordinate, and a curve labelled \"shifted up by 5\" must be another curve + 5. The result lists where the curves cross and shows you the drawn graph: use exactly those numbers in what you say and in any table.",
       inputSchema: { frameId: frameIdArg, spec: plotSpec },
     },
     ({ frameId, spec }) =>
       guarded(async () => {
+        const { facts, problems } = plotFacts(spec);
+        const shows = facts.length ? `What the graph shows:\n- ${facts.join("\n- ")}` : "";
+        if (problems.length) {
+          throw new Error(`Not drawn: the graph would not show what its labels say.\n- ${problems.join("\n- ")}\n${shows}\nFix the spec and call board_plot again.`);
+        }
         const { svg, width, height } = plotToSvg(spec);
         const f = await target(frameId);
-        await addImage(f, svg, width, height);
-        return ok("plot drawn");
+        const pos = await addImage(f, svg, width, height);
+        const text = `plot drawn. ${shows || "No crossings or labelled points."}\nUse exactly these numbers in what you say and in any table. Look at the image: is it the graph you meant?`;
+        try {
+          const png = await hub.snapshot("plot", { x: pos.x, y: pos.y, w: width, h: height });
+          return { content: [{ type: "text", text }, { type: "image", data: png, mimeType: "image/png" }] };
+        } catch {
+          return ok(text);
+        }
       }),
   );
 
