@@ -4,7 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { writeJsonAtomic } from "./fsjson";
 
 export type Grade = "again" | "hard" | "good";
-export type Card = { id: string; front: string; back: string; created: string; grades: Grade[]; lastShown?: number };
+/** A card is recall (front, then back) or, with choices, a quick multiple-choice check: answer is the right option's index. */
+export type Card = { id: string; front: string; back: string; created: string; grades: Grade[]; lastShown?: number; choices?: string[]; answer?: number };
+export type NewCard = { front: string; back: string; choices?: string[]; answer?: number };
 
 export class CardDeck {
   private cards: Card[] = [];
@@ -28,12 +30,14 @@ export class CardDeck {
     return this.cards;
   }
 
-  add(cards: { front: string; back: string }[]): Card[] {
+  add(cards: NewCard[]): Card[] {
     const added: Card[] = [];
     for (const c of cards) {
       const front = c.front.trim();
       if (!front || this.cards.some((x) => x.front.toLowerCase() === front.toLowerCase())) continue;
-      const card: Card = { id: `c${++this.seq}`, front, back: c.back.trim(), created: new Date().toISOString(), grades: [] };
+      const choices = c.choices?.map((x) => x.trim()).filter(Boolean);
+      const multi = choices && choices.length >= 2 && Number.isInteger(c.answer) && c.answer! >= 0 && c.answer! < choices.length;
+      const card: Card = { id: `c${++this.seq}`, front, back: c.back.trim(), created: new Date().toISOString(), grades: [], ...(multi ? { choices, answer: c.answer } : {}) };
       this.cards.push(card);
       added.push(card);
     }

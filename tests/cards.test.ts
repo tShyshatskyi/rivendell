@@ -57,3 +57,17 @@ describe("CardDeck", () => {
     expect(reloaded.all().map((c) => c.id)).toEqual(["c1", "c2"]);
   });
 });
+
+describe("choice cards", () => {
+  it("keep their options and the right one; a bad answer index makes a plain card", async () => {
+    const { CardDeck } = await import("../src/server/cards");
+    const d = new CardDeck();
+    const [a, b] = d.add([
+      { front: "Elastic demand: a price rise makes revenue…", back: "falls: Q drops by more than P rises", choices: ["rise", "fall", "stay"], answer: 1 },
+      { front: "Who pays more of a tax?", back: "the less elastic side", choices: ["buyers", "sellers"], answer: 5 },
+    ]);
+    expect(a.choices).toEqual(["rise", "fall", "stay"]);
+    expect(a.answer).toBe(1);
+    expect(b.choices).toBeUndefined();
+  });
+});

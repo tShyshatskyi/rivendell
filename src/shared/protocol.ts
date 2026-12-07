@@ -75,7 +75,7 @@ export type ServerMsg =
   | { t: "status"; agent: AgentStatus; detail?: string; topic?: string }
   | { t: "reset" }
   | { t: "task"; frameId: string; answerLabel?: string }
-  | { t: "card"; card?: { id: string; front: string; back: string } }
+  | { t: "card"; card?: { id: string; front: string; back: string; choices?: string[]; answer?: number } }
   | { t: "ent"; stage: number; awayDays: number }
   /** The running lesson: which course and topic, and the saved session it is recorded in. */
   | { t: "lesson"; course: string; courseTitle: string; topic: string; sessionId: string }

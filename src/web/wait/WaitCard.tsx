@@ -2,7 +2,7 @@
 // right after Check: "where is my mistake most likely?"; otherwise a flashcard from this lesson.
 import { useEffect, useState } from "react";
 
-export type Flashcard = { id: string; front: string; back: string };
+export type Flashcard = { id: string; front: string; back: string; choices?: string[]; answer?: number };
 
 export function WaitCard(props: {
   mode: "guess" | "card";
@@ -13,8 +13,12 @@ export function WaitCard(props: {
   onClose(): void;
 }) {
   const [revealed, setRevealed] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
   const [guess, setGuess] = useState("");
-  useEffect(() => setRevealed(false), [props.card?.id]);
+  useEffect(() => {
+    setRevealed(false);
+    setPicked(null);
+  }, [props.card?.id]);
 
   if (props.mode === "guess") {
     return (
@@ -39,6 +43,49 @@ export function WaitCard(props: {
   }
 
   if (!props.card) return null;
+  const c = props.card;
+  if (c.choices && c.answer !== undefined) {
+    // a one-tap check: pick, see right or wrong with the why, then on
+    const right = picked === c.answer;
+    return (
+      <div className="wait-card">
+        <div className="wait-kicker">Quick check{props.busy ? " while you wait" : ""}</div>
+        <div className="wait-front">{c.front}</div>
+        <div className="wait-choices">
+          {c.choices.map((o, i) => (
+            <button
+              key={i}
+              type="button"
+              disabled={picked !== null}
+              className={picked === null ? "" : i === c.answer ? "right" : i === picked ? "wrong" : "dim"}
+              onClick={() => setPicked(i)}
+            >
+              <b>{String.fromCharCode(65 + i)}</b> {o}
+            </button>
+          ))}
+        </div>
+        {picked !== null ? (
+          <>
+            <div className={`wait-back ${right ? "right" : "wrong"}`}>
+              {right ? "✓ Right. " : "✗ Not quite. "}
+              {c.back}
+            </div>
+            <div className="wait-row">
+              <button className="primary" onClick={() => props.onGrade(c.id, right ? "good" : "again")}>
+                Next
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="wait-row">
+            <button className="ghost" onClick={props.onClose}>
+              Skip
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="wait-card">
       <div className="wait-kicker">Quick recall{props.busy ? " while you wait" : ""}</div>

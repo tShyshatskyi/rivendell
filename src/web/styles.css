@@ -493,3 +493,11 @@ button.link-button { background: none; border: 0; padding: 0; color: var(--fores
 .review-topics { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .review-topic-title { font-weight: 600; }
 .review-notes { font-size: 14.5px; line-height: 1.5; }
+.wait-choices { display: grid; gap: 6px; margin: 8px 0; }
+.wait-choices button { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 14px; min-height: 40px; }
+.wait-choices button b { color: var(--forest-2); margin-right: 6px; }
+.wait-choices button.right { background: #dcefd9; border-color: #5f8f6b; }
+.wait-choices button.wrong { background: #f6dcd3; border-color: #b4543a; }
+.wait-choices button.dim { opacity: .55; }
+.wait-back.right { color: #2f6b2a; }
+.wait-back.wrong { color: #a2552c; }

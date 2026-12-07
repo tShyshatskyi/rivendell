@@ -508,7 +508,7 @@ export async function startServer(
         return;
       case "card_next": {
         const c = hub.deck.next();
-        send({ t: "card", card: c ? { id: c.id, front: c.front, back: c.back } : undefined });
+        send({ t: "card", card: c ? { id: c.id, front: c.front, back: c.back, ...(c.choices ? { choices: c.choices, answer: c.answer } : {}) } : undefined });
         return;
       }
       case "card_grade":

@@ -631,9 +631,19 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "cards_add",
     {
       description:
-        "Add 1-3 short flashcards about what you just taught (a question on the front, a one-line answer on the back). The app shows them to the student while they wait, as quick retrieval practice. Add cards after each explained concept.",
+        "Add 1-3 short flashcards about what you just taught (a question on the front, a one-line answer on the back). The app shows them to the student while they wait, as quick retrieval practice. Add cards after each explained concept. A card with choices (and the right one's index in answer) is a one-tap check, like ask_choice: use it for the quick checks of the wrap-up, and wherever options make sense.",
       inputSchema: {
-        cards: z.array(z.object({ front: z.string().describe("A short question"), back: z.string().describe("A one-line answer") })).min(1).max(5),
+        cards: z
+          .array(
+            z.object({
+              front: z.string().describe("A short question"),
+              back: z.string().describe("A one-line answer (for a choice card: why the right option is right)"),
+              choices: z.array(z.string()).min(2).max(5).optional().describe("Options, for a one-tap check"),
+              answer: z.number().int().optional().describe("The right option's index in choices, from 0"),
+            }),
+          )
+          .min(1)
+          .max(5),
       },
     },
     ({ cards }) =>
