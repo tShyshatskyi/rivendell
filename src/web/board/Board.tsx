@@ -1,4 +1,5 @@
 // The whiteboard: an Excalidraw canvas driven by server ops, and the source of snapshots.
+import { scrollFor, startZoom, type Box, type Insets } from "./camera";
 import { isDrawTool, penTouchAction } from "./penTouch";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
@@ -79,8 +80,11 @@ export function Board({
   onTaskFrame,
   onSceneChange,
   readOnly = false,
+  insets = { left: 70, top: 90, right: 20, bottom: 70 },
   children,
 }: {
+  /** Screen pixels the camera keeps clear (toolbar, side buttons, banners) when it shows the tutor's work. */
+  insets?: Insets;
   /** The desk shows the tablet's board without editing it. */
   readOnly?: boolean;
   ref: Ref<BoardHandle>;
@@ -96,10 +100,38 @@ export function Board({
   const sent = useRef({ versions: new Map<string, number>(), files: new Set<string>() });
   /** The desk was told to follow a frame its mirror doesn't have yet. */
   const pendingFollow = useRef<string | null>(null);
+  /** The board's zoom was set once (when the first frame came); after that only the student changes it. */
+  const zoomSet = useRef(false);
+  const insetsRef = useRef(insets);
+  insetsRef.current = insets;
+  const glide = useRef(0);
+  /** Show `target` (and `also` when both fit) by scrolling; the zoom stays the student's. */
+  const showBox = (a: Api, target: Box, also?: Box) => {
+    const st = a.getAppState();
+    let zoom: number = st.zoom.value;
+    if (!zoomSet.current) {
+      zoomSet.current = true;
+      zoom = startZoom(st, insetsRef.current, Math.max(target.w, 1100));
+    }
+    const view = { scrollX: st.scrollX, scrollY: st.scrollY, zoom, width: st.width, height: st.height };
+    const to = scrollFor(view, insetsRef.current, target, also) ?? (zoom !== st.zoom.value ? { scrollX: st.scrollX, scrollY: st.scrollY } : null);
+    if (!to) return;
+    const from = { x: st.scrollX, y: st.scrollY };
+    const t0 = performance.now();
+    cancelAnimationFrame(glide.current);
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 350);
+      const e = 1 - (1 - k) ** 3;
+      a.updateScene({ appState: { scrollX: from.x + (to.scrollX - from.x) * e, scrollY: from.y + (to.scrollY - from.y) * e, zoom: { value: zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      if (k < 1) glide.current = requestAnimationFrame(step);
+    };
+    glide.current = requestAnimationFrame(step);
+  };
+  const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, w: e.width, h: e.height });
   const scrollTo = (a: Api, frameId: string) => {
     const frame = a.getSceneElements().find((e) => e.id === frameId);
     if (!frame) return false;
-    a.scrollToContent(frame as never, { fitToViewport: true, viewportZoomFactor: 0.95, animate: true, duration: 400 });
+    showBox(a, boxOf(frame));
     return true;
   };
   const pendingBeforeApi = useRef<(() => void)[]>([]);
@@ -237,21 +269,9 @@ export function Board({
           if (op.op === "focus") {
             const frame = next.elements.find((e) => e.id === op.frameId);
             if (frame) {
-              // with the frame it belongs to, when both fit at a zoom still good for writing (≥ 0.6): on a big
-              // screen, yes; on a tablet, just this frame, large
+              // scroll to it (with the frame it belongs to, when both fit); the zoom stays where the student put it
               const other = op.alsoShow ? next.elements.find((e) => e.id === op.alsoShow) : undefined;
-              const both = other ? [frame, other] : [frame];
-              const span = Math.max(...both.map((e) => e.x + e.width)) - Math.min(...both.map((e) => e.x));
-              const fitZoom = (0.95 * (a.getAppState().width - 260)) / span;
-              const target = other && fitZoom >= 0.6 ? both : frame;
-              // keep the frame clear of the toolbar (top) and the pen style panel (left)
-              a.scrollToContent(target as never, {
-                fitToViewport: true,
-                viewportZoomFactor: 0.95,
-                animate: true,
-                duration: 400,
-                canvasOffsets: { left: 240, top: 80, right: 20, bottom: 70 },
-              });
+              showBox(a, boxOf(frame), other ? boxOf(other) : undefined);
               if (ops.some((o) => o.op === "frame" && o.id === op.frameId && (o.kind === "task" || o.kind === "space"))) a.setActiveTool({ type: "freedraw" });
             }
           }
@@ -294,6 +314,7 @@ export function Board({
         const a = await whenReady();
         a.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.NEVER });
         a.history.clear();
+        zoomSet.current = false; // a new lesson: the first frame sets the zoom again
         sent.current = { versions: new Map(), files: new Set() };
       });
     },

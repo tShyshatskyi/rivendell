@@ -494,7 +494,17 @@ export function App() {
           onStop={() => conn.current?.send({ t: "cancel" })}
         />
         <ChatResizer side={chatSide} width={chatWidth} onChange={setChatWidth} onDone={(w) => writeChatWidth(localStorage, w)} />
-        <Board ref={board} onTaskFrame={setTaskFrame} onSceneChange={onSceneChange} readOnly={role === "desk"}>
+        <Board
+          ref={board}
+          onTaskFrame={setTaskFrame}
+          onSceneChange={onSceneChange}
+          readOnly={role === "desk"}
+          insets={
+            role === "board"
+              ? { left: railSide === "left" ? 200 : 70, right: railSide === "right" ? 200 : 20, top: 100, bottom: 110 }
+              : { left: 70, top: 90, right: 20, bottom: 70 }
+          }
+        >
           {role === "board" && (
             <BoardRail
               side={railSide}
