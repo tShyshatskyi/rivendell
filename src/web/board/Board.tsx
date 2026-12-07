@@ -137,6 +137,21 @@ export function Board({
   const pendingBeforeApi = useRef<(() => void)[]>([]);
   // Excalidraw keeps its style panel open while the pen is in hand; let the student fold it away
   const [stylesHidden, setStylesHidden] = useState(() => readPref(localStorage, "rivendell.stylesHidden", ["0", "1"] as const, "0") === "1");
+  /** The highlighter: a wide, see-through pen; the pen's own width and opacity come back when it is put down. */
+  const [marker, setMarker] = useState<{ opacity: number; width: number } | null>(null);
+  const toggleMarker = () => {
+    const a = apiRef.current;
+    if (!a) return;
+    const st = a.getAppState();
+    if (marker) {
+      a.updateScene({ appState: { currentItemOpacity: marker.opacity, currentItemStrokeWidth: marker.width } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      setMarker(null);
+    } else {
+      setMarker({ opacity: st.currentItemOpacity, width: st.currentItemStrokeWidth });
+      a.updateScene({ appState: { currentItemOpacity: 35, currentItemStrokeWidth: 4 } as never, captureUpdate: CaptureUpdateAction.NEVER });
+    }
+    a.setActiveTool({ type: "freedraw" });
+  };
   const toggleStyles = () =>
     setStylesHidden((h) => {
       writePref(localStorage, "rivendell.stylesHidden", h ? "0" : "1");
@@ -388,6 +403,17 @@ export function Board({
           aria-label="Fold the styles into a button"
         >
           ✕
+        </button>
+      )}
+      {!readOnly && (
+        <button
+          type="button"
+          className={`marker-toggle${marker ? " on" : ""}`}
+          onClick={toggleMarker}
+          aria-pressed={!!marker}
+          title={marker ? "Back to the pen" : "Highlighter: a wide, see-through pen"}
+        >
+          🖍 Marker
         </button>
       )}
       {children}

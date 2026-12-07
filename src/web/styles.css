@@ -160,6 +160,13 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 .styles-toggle:hover { background: #f3f1ea; }
+.marker-toggle {
+  position: absolute; z-index: 5; right: 16px; bottom: 70px; height: 36px; padding: 0 12px;
+  border: 1px solid var(--line, #d9d4c7); border-radius: 8px; background: #fff; color: #333; font-size: 13px; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.marker-toggle:hover { background: #f3f1ea; }
+.marker-toggle.on { background: #fff3bf; border-color: #f08c00; color: #7a4a00; }
 
 /* the border between chat and board: drag to resize */
 .chat-resizer {

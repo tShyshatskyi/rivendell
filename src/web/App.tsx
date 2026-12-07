@@ -138,6 +138,11 @@ export function App() {
   const [view, setView] = useState<View>({ k: "home" });
   type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
   const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
+  // a lesson starts with the Ent small, leaving room for the chat (a click shows it again)
+  const lessonId = lessonInfo?.sessionId;
+  useEffect(() => {
+    if (lessonId) setEntCollapsed(true);
+  }, [lessonId]);
   const lessonRef = useRef<LessonInfo | null>(null);
   // this device: the whole app, or the board next to a PC; the server says what it does right now
   const [deviceMode] = useState<DeviceMode>(() => readDeviceMode(localStorage, location.search));
