@@ -1,5 +1,17 @@
 # Ent mascot — notes
 
+**Current: v6 (`v6/`, all seven stages)** — the same Lorekeeper, now with root legs, recovered from
+`ref/lorekeeper-stages-simple.png` by `build_stages.py` (4.5 picture px per sprite px, snapped to the v5 palette plus four
+pinks for the elders' blossoms). The picture has 8 figures; the app's 7 stages skip figure 6 (nearly figure 5).
+`animate_stages.py` makes idle / think / joy / sleep for every stage from its own pixels: breathing (the body above
+the legs rises a pixel), glow pulse of heart and lanterns, blink (eyes found as a pair of glow spots in dark sockets),
+golden motes, a hop with sparkles, shut eyes with a slump and floating "z"s. Frames: 96×96 for stages 1–5, 96×128 for
+6, 96×160 for 7 (the Ent grows taller); `v6/lorekeeper.json` has each stage's frame size, timing and head crop.
+
+    ENT_F=4.5 python assets/ent/build_stages.py OUT && python assets/ent/animate_stages.py OUT assets/ent/v6
+
+## Previous: v5 (stage 5 only, from the storyboard, no legs)
+
 **Current: v5 "Lorekeeper" (`v5/`, 96×96, feet on row 93)** — an ancient walking oak spirit that guards knowledge:
 mossy leaf-cloak and long moss beard, glowing amber eyes, a glowing "heart of knowledge" in its chest hollow,
 blue runes in the bark, an owl on its shoulder and two lanterns hanging from its antler-branch crown.

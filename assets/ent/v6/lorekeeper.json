@@ -1,0 +1,347 @@
+{
+ "stages": {
+  "1": {
+   "frameWidth": 96,
+   "frameHeight": 96,
+   "groundRow": 94,
+   "head": {
+    "x": 28,
+    "y": 62,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s1-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s1-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s1-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s1-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  },
+  "2": {
+   "frameWidth": 96,
+   "frameHeight": 96,
+   "groundRow": 94,
+   "head": {
+    "x": 29,
+    "y": 62,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s2-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s2-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s2-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s2-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  },
+  "3": {
+   "frameWidth": 96,
+   "frameHeight": 96,
+   "groundRow": 94,
+   "head": {
+    "x": 30,
+    "y": 47,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s3-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s3-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s3-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s3-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  },
+  "4": {
+   "frameWidth": 96,
+   "frameHeight": 96,
+   "groundRow": 94,
+   "head": {
+    "x": 30,
+    "y": 31,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s4-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s4-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s4-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s4-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  },
+  "5": {
+   "frameWidth": 96,
+   "frameHeight": 96,
+   "groundRow": 94,
+   "head": {
+    "x": 30,
+    "y": 18,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s5-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s5-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s5-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s5-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  },
+  "6": {
+   "frameWidth": 96,
+   "frameHeight": 128,
+   "groundRow": 126,
+   "head": {
+    "x": 34,
+    "y": 30,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s6-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s6-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s6-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s6-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  },
+  "7": {
+   "frameWidth": 96,
+   "frameHeight": 160,
+   "groundRow": 158,
+   "head": {
+    "x": 37,
+    "y": 46,
+    "w": 40,
+    "h": 34
+   },
+   "anims": {
+    "idle": {
+     "file": "lk-s7-idle.png",
+     "durations": [
+      900,
+      450,
+      450,
+      140
+     ]
+    },
+    "think": {
+     "file": "lk-s7-think.png",
+     "durations": [
+      500,
+      500,
+      500,
+      700
+     ]
+    },
+    "joy": {
+     "file": "lk-s7-joy.png",
+     "durations": [
+      180,
+      220,
+      260,
+      400
+     ]
+    },
+    "sleep": {
+     "file": "lk-s7-sleep.png",
+     "durations": [
+      700,
+      900,
+      900,
+      700
+     ]
+    }
+   }
+  }
+ }
+}

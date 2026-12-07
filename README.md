@@ -320,6 +320,10 @@ Every lesson is saved by itself: the board, the conversation and the plan.
   **● lesson running** marks the course of the open lesson.
 - **The Lorekeeper:** listens while you work, thinks while the tutor thinks, cheers when you get it right, and falls
   asleep if you're away for a few days. Click it to make it smaller or show it again.
+- **Each course's Ent grows** through seven stages as you master the course, from an acorn to an ancient blossoming
+  tree spirit:
+
+  <p><img src="docs/images/ent-stages.png" alt="The seven stages of the Ent, from an acorn to an ancient tree spirit" /></p>
 
 ### 11. Settings
 

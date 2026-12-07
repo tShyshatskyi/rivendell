@@ -53,7 +53,7 @@ export function CourseCard(props: {
       </button>
       <button type="button" className="course-open" onClick={props.onOpen}>
         <div className="course-ent">
-          <EntSprite mood={awayDays >= AWAY_SLEEP_DAYS ? "sleep" : "idle"} stage={c.stage} />
+          <EntSprite mood={awayDays >= AWAY_SLEEP_DAYS ? "sleep" : "idle"} stage={c.stage} scale={0.55} />
         </div>
         <div className="course-info">
           <div className="course-title">{c.title}</div>
