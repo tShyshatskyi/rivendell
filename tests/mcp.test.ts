@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { BoardHub } from "../src/server/hub";
-import { registerBoardTools } from "../src/server/mcp/tools";
+import { registerBoardTools, tableLatex } from "../src/server/mcp/tools";
 import type { BoardOp, ServerMsg } from "../src/shared/protocol";
 
 type FakeBrowser = { ops: BoardOp[]; ackError?: string; silent?: boolean };
@@ -16,7 +16,7 @@ function attachFake(hub: BoardHub, b: FakeBrowser) {
         b.ops.push(...m.ops);
         hub.receive({ t: "board_ack", reqId: m.reqId, error: b.ackError });
       } else if (m.t === "snapshot_req") {
-        hub.receive({ t: "snapshot", reqId: m.reqId, pngBase64: "UE5HREFUQQ==" });
+        hub.receive({ t: "snapshot", reqId: m.reqId, pngBase64: "UE5HREFUQQ==", bounds: { x: 0, y: 0, w: 1000, h: 500 } });
       }
     });
   });
@@ -51,7 +51,7 @@ describe("board MCP tools", () => {
   it("lists the tools", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_text", "cards_add", "materials_list", "materials_read", "ask_choice", "task_part_done"].sort(),
+      ["board_annotate", "board_clear", "board_mark", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_table", "board_text", "cards_add", "materials_list", "materials_read", "ask_choice", "task_part_done"].sort(),
     );
   });
 
@@ -122,6 +122,49 @@ describe("board MCP tools", () => {
     expect(r.content[0]).toMatchObject({ type: "image", data: "UkVHSU9O" });
     expect(reqs[1]).toMatchObject({ x: expect.any(Number), w: expect.any(Number) });
     expect(browser.ops.some((o) => o.op === "frame")).toBe(true);
+  });
+
+  it("board_mark puts a teacher's marks on the student's work, where the snapshot showed it", async () => {
+    await call(client, "board_new_frame", { kind: "task", title: "Task 1" });
+    const before = await call(client, "board_mark", { marks: [{ box: [0.1, 0.2, 0.3, 0.4], kind: "circle" }] });
+    expect(before.isError).toBe(true); // it has to look first
+    await call(client, "board_snapshot", {});
+    browser.ops = [];
+    const r = await call(client, "board_mark", {
+      marks: [
+        { box: [0.1, 0.2, 0.3, 0.4], kind: "circle", label: "1: 1/0.2 = 5" },
+        { box: [0.5, 0.6, 0.9, 0.7], kind: "underline", color: "orange" },
+        { box: [0.5, 0.8, 0.6, 0.9], kind: "tick", color: "green" },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    const op = browser.ops.find((o) => o.op === "elements");
+    expect(op && op.op === "elements" && op.frameId).toBe("f1");
+    const sk = (op && op.op === "elements" ? op.skeleton : []) as { type: string; x: number; y: number; width?: number; text?: string; strokeColor?: string }[];
+    const ring = sk.find((e) => e.type === "ellipse")!;
+    // box 100..300 × 100..200 on the board, with a margin
+    expect(ring.x).toBeLessThan(100);
+    expect(ring.x + ring.width!).toBeGreaterThan(300);
+    expect(ring.strokeColor).toBe("#e03131");
+    expect(sk.find((e) => e.type === "text" && e.text?.includes("1/0.2"))!.x).toBeGreaterThan(300);
+    expect(sk.some((e) => e.type === "line" && e.strokeColor === "#f08c00")).toBe(true);
+    expect(sk.some((e) => e.type === "text" && e.text === "✓")).toBe(true);
+  });
+
+  it("board_table draws a table (blank cells for the student to fill)", async () => {
+    await call(client, "board_new_frame", { kind: "task", title: "Schedule" });
+    browser.ops = [];
+    const r = await call(client, "board_table", { header: ["P", "Q_d"], rows: [["10", "100"], ["12", ""]] });
+    expect(r.isError).toBeFalsy();
+    expect(browser.ops.some((o) => o.op === "image")).toBe(true);
+  });
+
+  it("tableLatex: text cells are escaped, $…$ cells are math, empty cells leave room", () => {
+    const t = tableLatex(["Price, $", "Tax & cost"], [["$P^*$", ""]]);
+    expect(t).toContain("\\textbf{Price, \\$}");
+    expect(t).toContain("\\&");
+    expect(t).toContain("P^*");
+    expect(t).toContain("\\phantom");
   });
 
   it("board_shapes becomes a mermaid flowchart", async () => {
@@ -247,5 +290,14 @@ describe("cards_add", () => {
     const r = await call(client, "cards_add", { cards: [{ front: "What shifts IS right?", back: "G up, T down, confidence up" }] });
     expect(r.isError).toBeFalsy();
     expect(hub.deck.all()).toHaveLength(1);
+  });
+});
+
+describe("tables render as a readable image", () => {
+  it("the frame is outlined, not filled, and the rules have a width", async () => {
+    const { texToSvg } = await import("../src/server/render/math");
+    const svg = texToSvg(tableLatex(["", "MPC"], [["A", ""]]), true).svg;
+    expect(svg).toMatch(/<rect data-frame="true" fill="none" stroke-width="40"/);
+    expect(svg).toMatch(/<line data-line="[vh]" stroke-width="40"/);
   });
 });

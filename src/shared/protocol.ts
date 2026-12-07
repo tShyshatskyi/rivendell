@@ -5,7 +5,8 @@ export type FrameKind = "explain" | "task" | "feedback" | "space";
 
 export type BoardOp =
   | { op: "frame"; id: string; kind: FrameKind; title: string; x: number; y: number; w: number; h: number }
-  | { op: "elements"; frameId: string; skeleton: unknown[] }
+  /** frameId null: on the open board (marks on work written outside frames). */
+  | { op: "elements"; frameId: string | null; skeleton: unknown[] }
   | { op: "image"; frameId: string; id: string; svg: string; x: number; y: number; w: number; h: number }
   | { op: "mermaid"; frameId: string; code: string; x: number; y: number }
   | { op: "pdf"; frameId: string; id: string; url: string; page: number; x: number; y: number; w: number; h: number }
@@ -81,7 +82,8 @@ export type ServerMsg =
 
 export type ClientMsg =
   | { t: "board_ack"; reqId: string; error?: string }
-  | { t: "snapshot"; reqId: string; pngBase64?: string; error?: string }
+  /** `bounds`: the board area the image shows (so the tutor can mark places on it). */
+  | { t: "snapshot"; reqId: string; pngBase64?: string; bounds?: Region; error?: string }
   /** answer: the student marked the text as their answer, to be judged like a check. */
   | { t: "user"; text: string; answer?: boolean }
   /** A check without a task frame carries the region of what the student drew since the last check. */

@@ -300,7 +300,7 @@ export function App() {
         case "snapshot_req":
           board.current
             ?.snapshot(m.frameId, m.region)
-            .then((png) => conn.current?.send({ t: "snapshot", reqId: m.reqId, pngBase64: png }))
+            .then((s) => conn.current?.send({ t: "snapshot", reqId: m.reqId, pngBase64: s.png, bounds: s.bounds }))
             .catch((e: Error) => conn.current?.send({ t: "snapshot", reqId: m.reqId, error: e.message }));
           break;
       }

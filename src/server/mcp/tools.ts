@@ -79,6 +79,56 @@ export function shapesToMermaid(
   return lines.join("\n");
 }
 
+/** A LaTeX array for a table: bold header, ruled; "$…$" cells are math, others text; empty cells leave room to write. */
+export function tableLatex(header: string[], rows: string[][]): string {
+  const esc = (t: string) =>
+    t
+      .replace(/\\/g, "\\textbackslash ")
+      .replace(/([#$%&_{}])/g, "\\$1")
+      .replace(/\^/g, "\\^{}")
+      .replace(/~/g, "\\~{}");
+  const cell = (c: string, bold = false) => {
+    const t = c.trim();
+    if (!t) return "\\phantom{0000000}";
+    if (/^\$.*\$$/.test(t) && t.length > 2) return t.slice(1, -1);
+    return bold ? `\\textbf{${esc(t)}}` : `\\text{${esc(t)}}`;
+  };
+  const n = Math.max(header.length, ...rows.map((r) => r.length));
+  const pad = (r: string[]) => [...r, ...Array(n - r.length).fill("")];
+  const line = (r: string[], bold = false) => pad(r).map((c) => cell(c, bold)).join(" & ") + " \\\\ \\hline";
+  return [`\\def\\arraystretch{1.6}\\begin{array}{|${"c|".repeat(n)}}\\hline`, line(header, true), ...rows.map((r) => line(r)), "\\end{array}"].join("\n");
+}
+
+const MARK_HINT =
+  "To mark mistakes right on this writing (circle, underline, strike, tick), call board_mark with boxes as fractions of this image.";
+
+type Mark = { box: number[]; kind: "circle" | "underline" | "strike" | "tick" | "cross"; label?: string; color?: "red" | "green" | "orange" | "blue" };
+
+/** Excalidraw skeletons for one teacher's mark on the board area `b` the snapshot image showed. */
+export function markSkeleton(m: Mark, b: { x: number; y: number; w: number; h: number }): unknown[] {
+  const [l, t, r, bt] = m.box;
+  const x0 = b.x + Math.min(l, r) * b.w;
+  const x1 = b.x + Math.max(l, r) * b.w;
+  const y0 = b.y + Math.min(t, bt) * b.h;
+  const y1 = b.y + Math.max(t, bt) * b.h;
+  const color = COLORS[m.color ?? (m.kind === "tick" ? "green" : "red")];
+  const pen = { strokeColor: color, strokeWidth: 2, roughness: 1 };
+  const out: unknown[] = [];
+  const pad = 10;
+  if (m.kind === "circle") out.push({ type: "ellipse", x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, backgroundColor: "transparent", ...pen });
+  else if (m.kind === "underline") out.push({ type: "line", x: x0, y: y1 + 6, points: [[0, 0], [x1 - x0, 0]], ...pen });
+  else if (m.kind === "strike") out.push({ type: "line", x: x0, y: y1, points: [[0, 0], [x1 - x0, y0 - y1]], ...pen });
+  const sign = m.kind === "tick" ? "✓" : m.kind === "cross" ? "✗" : "";
+  const size = 26;
+  const text = [sign, m.label?.trim()].filter(Boolean).join(" ");
+  if (text) {
+    const box = textBox(text, size, 420);
+    const ty = m.kind === "underline" ? y1 - box.h / 2 : (y0 + y1) / 2 - box.h / 2;
+    out.push({ type: "text", x: x1 + (m.kind === "circle" ? pad + 12 : 14), y: ty, text: box.wrapped, fontSize: size, strokeColor: color });
+  }
+  return out;
+}
+
 const geometry = (f: Frame) => `${f.x},${f.y},${f.w},${f.h}`;
 const frameOpOf = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
 
@@ -282,6 +332,27 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
   );
 
   server.registerTool(
+    "board_table",
+    {
+      description:
+        "Draw a table: a demand schedule, a payoff matrix, a comparison of two cases, a calculation to fill in. Leave a cell empty for the student to fill by hand. Cells written as $…$ are LaTeX math.",
+      inputSchema: {
+        frameId: frameIdArg,
+        header: z.array(z.string()).min(1).max(8),
+        rows: z.array(z.array(z.string()).max(8)).min(1).max(14),
+      },
+    },
+    ({ frameId, header, rows }) =>
+      guarded(async () => {
+        const { svg, width, height } = texToSvg(tableLatex(header, rows), true);
+        const f = await target(frameId);
+        const scale = 1.6;
+        await addImage(f, svg, Math.round(width * scale), Math.round(height * scale));
+        return ok("table drawn");
+      }),
+  );
+
+  server.registerTool(
     "board_math",
     {
       description: "Render a LaTeX formula or derivation step on the board.",
@@ -309,21 +380,55 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (!hub.connected) throw new Error("Board not open: the Rivendell window is not connected.");
         if (frameId === "work") {
           if (!hub.workRegion) throw new Error("The student has not written anything new outside task frames.");
+          hub.lastShot = "work";
           const png = await hub.snapshot("work", hub.workRegion);
-          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
         }
         const f = frameId ? L.get(frameId) : ([...L.all()].reverse().find((x) => x.kind === "task" || x.kind === "space") ?? L.latest());
         if (!f) throw new Error("There are no frames on the board yet.");
+        hub.lastShot = f.id;
         try {
           const png = await hub.snapshot(f.id);
-          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
         } catch (e) {
           if (!/not on the board/.test((e as Error).message)) throw e;
           // the frame went missing on the board (lost in a screen hand-off): look where it was, and put it back
           const png = await hub.snapshot(f.id, { x: f.x, y: f.y, w: f.w, h: f.h });
           await send([frameOp(f)]).catch(() => {});
-          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
         }
+      }),
+  );
+
+  server.registerTool(
+    "board_mark",
+    {
+      description:
+        "Mark the student's own writing like a teacher with a red pen, right where it is: circle a mistake, underline a step worth a second look, strike out what is wrong, tick what is right. Boxes are fractions (0–1) of the image your last board_snapshot returned: [left, top, right, bottom]. Give a mistake a short label (\"1: 1/0.2 = 5\"), and say more, with what to revise, in board_annotate (its notes go beside the work).",
+      inputSchema: {
+        frameId: z.string().optional().describe("The frame (or \"work\") you looked at; default: your last snapshot"),
+        marks: z
+          .array(
+            z.object({
+              box: z.array(z.number().min(0).max(1)).length(4).describe("[left, top, right, bottom] as fractions of the snapshot image"),
+              kind: z.enum(["circle", "underline", "strike", "tick", "cross"]),
+              label: z.string().max(60).optional().describe("A few words next to the mark, e.g. \"1: sign\""),
+              color: z.enum(["red", "green", "orange", "blue"]).optional().describe("Default red (green for tick)"),
+            }),
+          )
+          .min(1)
+          .max(12),
+      },
+    },
+    ({ frameId, marks }) =>
+      guarded(async () => {
+        const key = frameId ?? hub.lastShot;
+        const b = key ? hub.shots.get(key) : undefined;
+        if (!key || !b) throw new Error("Look at the work first with board_snapshot: marks are placed on the image it returns.");
+        const skeleton = marks.flatMap((m) => markSkeleton(m, b));
+        const frame = key !== "work" && L.get(key) ? key : null;
+        await send([{ op: "elements", frameId: frame, skeleton }]);
+        return ok(`${marks.length} mark${marks.length > 1 ? "s" : ""} on the work`);
       }),
   );
 
@@ -331,7 +436,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_annotate",
     {
       description:
-        "Give feedback on a task frame: short notes appear in a feedback frame right under it. Use red for errors, green for what is right, orange for hints.",
+        "Give feedback on a task frame: short notes appear in a feedback frame beside it. Use red for errors, green for what is right, orange for hints.",
       inputSchema: {
         frameId: z.string().describe("The task frame being commented on"),
         notes: z.array(z.object({ text: z.string(), color: z.enum(["red", "green", "orange", "blue", "black"]).optional() })),
@@ -350,7 +455,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           const pos = L.place(fb.id, box.w, box.h);
           return { type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize: 24, strokeColor: COLORS[n.color ?? "black"] };
         });
-        ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId: fb.id });
+        ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId, alsoShow: fb.id });
         await send(ops);
         return ok(`feedback added under ${frameId}`);
       }),

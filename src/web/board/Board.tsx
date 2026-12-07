@@ -13,7 +13,7 @@ type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excal
 
 export type BoardHandle = {
   apply(ops: BoardOp[]): Promise<void>;
-  snapshot(frameId: string, region?: Region): Promise<string>;
+  snapshot(frameId: string, region?: Region): Promise<{ png: string; bounds: Region }>;
   /** Where the student drew or wrote since `since` (ms); null if nowhere. */
   workRegion(since: number): Region | null;
   reset(): void;
@@ -275,7 +275,13 @@ export function Board({
         maxWidthOrHeight: 1600,
         exportPadding: 16,
       });
-      return blobToBase64(blob);
+      // the board area the image shows: the elements' box and the padding around it
+      const x0 = Math.min(...els.map((e) => Math.min(e.x, e.x + e.width)));
+      const y0 = Math.min(...els.map((e) => Math.min(e.y, e.y + e.height)));
+      const x1 = Math.max(...els.map((e) => Math.max(e.x, e.x + e.width)));
+      const y1 = Math.max(...els.map((e) => Math.max(e.y, e.y + e.height)));
+      const bounds = { x: x0 - 16, y: y0 - 16, w: x1 - x0 + 32, h: y1 - y0 + 32 };
+      return { png: await blobToBase64(blob), bounds };
     },
     reset() {
       chain.current = chain.current.then(async () => {

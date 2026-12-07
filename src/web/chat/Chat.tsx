@@ -47,6 +47,8 @@ const TOOL_LABEL: Record<string, string> = {
   board_mermaid: "drawing a diagram",
   board_snapshot: "looking at your work",
   board_annotate: "marking your work",
+  board_mark: "marking your work",
+  board_table: "drawing a table",
   board_clear: "clearing",
   board_slide: "showing a slide",
   materials_list: "looking through course materials",

@@ -56,7 +56,7 @@ export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): P
         break;
       }
       case "elements": {
-        const els = deps.convert(op.skeleton).map((e) => ({ ...e, frameId: op.frameId }));
+        const els = deps.convert(op.skeleton).map((e) => ({ ...e, frameId: op.frameId ?? null }));
         elements.push(...els);
         break;
       }
