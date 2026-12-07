@@ -10,14 +10,27 @@ import type { TaskCard as Card } from "../../shared/protocol";
 /** Width of the panel on screen (see .tutor-panel). */
 export const PANEL_W = 420;
 
-/** The tutor's latest message, if the student hasn't spoken since (then there is nothing new to read). */
-export function latestTutorMessage(items: readonly ChatItem[]): { key: string; text: string } | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if ((it.kind === "agent" || it.kind === "quick") && it.text.trim()) return { key: `${i}:${it.text.length}`, text: it.text.trim() };
-    if (it.kind === "user") return null;
+/** One turn of the tutor: everything it said between two things the student said (several messages stay together). */
+export type Turn = { asked?: string; texts: string[] };
+
+/** The lesson as the tutor's turns, oldest first; each with what the student said before it. Empty turns are left out. */
+export function tutorTurns(items: readonly ChatItem[]): Turn[] {
+  const out: Turn[] = [];
+  let cur: Turn = { texts: [] };
+  for (const it of items) {
+    if (it.kind === "user") {
+      if (cur.texts.length) out.push(cur);
+      cur = { asked: it.text, texts: [] };
+    } else if ((it.kind === "agent" || it.kind === "quick") && it.text.trim()) cur.texts.push(it.text.trim());
   }
-  return null;
+  if (cur.texts.length) out.push(cur);
+  return out;
+}
+
+/** Changes whenever the tutor says something new (a new turn, or more text in the last one). */
+export function turnsKey(turns: readonly Turn[]): string | null {
+  const last = turns[turns.length - 1];
+  return last ? `${turns.length}:${last.texts.join("").length}` : null;
 }
 
 /** Whether the panel should open by itself: a new message from the tutor, or flashcards to do while it works. */
@@ -27,7 +40,7 @@ export function shouldOpen(prev: { msgKey: string | null; waiting: boolean }, no
 }
 
 export function TutorPanel(props: {
-  /** The side it slides in from (away from the lesson buttons). */
+  /** The side it slides in from (the lesson buttons' side). */
   side: "left" | "right";
   items: readonly ChatItem[];
   busy: boolean;
@@ -40,8 +53,17 @@ export function TutorPanel(props: {
   onOpenChange?(open: boolean): void;
   /** The lesson buttons, at the bottom of the open panel (on the board's edge when it is closed). */
   footer?: ReactNode;
+  /** Ask or answer the tutor from the tablet. */
+  onSend?(text: string): void;
 }) {
-  const msg = latestTutorMessage(props.items);
+  const turns = tutorTurns(props.items);
+  const msg = turnsKey(turns) ? { key: turnsKey(turns)! } : null;
+  /** The turn being read: null follows the newest; an older one stays put while new text arrives. */
+  const [view, setView] = useState<number | null>(null);
+  const shown = view === null ? turns.length - 1 : Math.min(view, turns.length - 1);
+  const turn = turns[shown];
+  const [draft, setDraft] = useState("");
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(false);
   const seen = useRef<{ msgKey: string | null; waiting: boolean }>({ msgKey: msg?.key ?? null, waiting: !!props.wait });
@@ -51,6 +73,8 @@ export function TutorPanel(props: {
     if (shouldOpen(seen.current, now)) {
       setOpen(true);
       setUnread(false);
+      setView(null); // a new turn: show it from its start
+      bodyRef.current?.scrollTo({ top: 0 });
     }
     // a message that arrives while the tutor is still working opens the panel once it is done
     if (!props.busy || now.waiting) seen.current = { msgKey: now.msgKey, waiting: now.waiting };
@@ -105,11 +129,55 @@ export function TutorPanel(props: {
           ✕
         </button>
       </header>
-      <div className="tutor-panel-body">
+      {props.wait && <div className="tutor-panel-wait">{props.wait}</div>}
+      <div className="tutor-panel-body" ref={bodyRef}>
         {props.card && <TaskCard card={props.card} onPick={props.onPick} />}
-        {msg ? <div className="tutor-panel-words"><Rich text={msg.text} /></div> : props.busy ? null : <p className="tutor-panel-quiet">Nothing new from the tutor.</p>}
-        {props.wait}
+        {turn ? (
+          <div className="tutor-panel-words">
+            {turn.asked && <div className="tutor-panel-asked">You: {turn.asked}</div>}
+            {turn.texts.map((t, i) => (
+              <Rich key={i} text={t} />
+            ))}
+          </div>
+        ) : props.busy ? null : (
+          <p className="tutor-panel-quiet">Nothing from the tutor yet.</p>
+        )}
       </div>
+      {turns.length > 1 && (
+        <div className="tutor-panel-nav">
+          <button type="button" disabled={shown <= 0} onClick={() => setView(Math.max(0, shown - 1))} aria-label="What the tutor said before">
+            ‹
+          </button>
+          <span>
+            {shown + 1} / {turns.length}
+          </span>
+          <button type="button" disabled={shown >= turns.length - 1} onClick={() => setView(shown + 1 >= turns.length - 1 ? null : shown + 1)} aria-label="Later">
+            ›
+          </button>
+          {view !== null && (
+            <button type="button" className="tutor-panel-latest" onClick={() => setView(null)}>
+              Latest
+            </button>
+          )}
+        </div>
+      )}
+      {props.onSend && (
+        <form
+          className="tutor-panel-ask"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = draft.trim();
+            if (!t) return;
+            props.onSend!(t);
+            setDraft("");
+          }}
+        >
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask the tutor…" aria-label="Ask the tutor" />
+          <button type="submit" disabled={!draft.trim()}>
+            Send
+          </button>
+        </form>
+      )}
       {props.footer}
     </aside>
   );

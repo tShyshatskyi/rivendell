@@ -565,6 +565,7 @@ export function App() {
               onPick={(index) => conn.current?.send({ t: "choice", index })}
               wait={waitNode}
               onOpenChange={setPanelOpen}
+              onSend={(text) => conn.current?.send({ t: "user", text })}
               footer={
                 <BoardRail
                   side={railSide}

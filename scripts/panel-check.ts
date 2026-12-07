@@ -60,5 +60,11 @@ await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 500, y: 60
 await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 500, y: 600, button: "left", buttons: 0, clickCount: 1, pointerType: "pen" });
 await pad.waitForTimeout(200);
 console.log("after writing: pen menu", await pad.locator(".pen-menu").count());
+// ask from the tablet: it reaches the conversation
+await pad.click(".tutor-tab");
+await pad.fill(".tutor-panel-ask input", "Why is the buyer's price higher?");
+await pad.click(".tutor-panel-ask button");
+await pc.waitForTimeout(800);
+console.log("asked from the tablet, PC chat has it:", await pc.locator(".chat :text(\"Why is the buyer's price higher?\")").count());
 await browser.close();
 await srv.close();
