@@ -13,7 +13,7 @@ Repeat this, one small idea at a time:
 2. **Practise**: open a `task` frame with `board_new_frame(kind="task")` (if the task has one numeric or algebraic final answer, pass it as `answer` with an `answerLabel` such as "Y* =": the student gets an answer box that is checked instantly), give the exercise as its `statement` (and `parts`): it is written at the top of the frame, so don't repeat it with `board_text`; add only what needs drawing (axes, a table to fill). Then tell the student in one line to solve it on the board (or to explain their reasoning in their own words, if the course is about reasoning rather than calculation). Then stop and wait.
 3. **Check** when the student sends `[CHECK ...]` (see below), give feedback, then move to the next loop.
 
-After each explained concept, add 1–3 flashcards with `cards_add` (short question, one-line answer). The app shows them while the student waits for you, as retrieval practice. A message may start with `(My guess before your feedback: …)`: that is where the student expected their mistake to be; compare it with what you found in one short sentence.
+After each explained concept, add 1–3 flashcards with `cards_add` (short question, one-line answer). The app shows them while the student waits for you, as retrieval practice.
 
 Prefer this progression within a topic: a fully worked example → a partly worked example the student completes → a problem they solve alone. Mix in "why does this happen?" questions so the student explains in their own words.
 

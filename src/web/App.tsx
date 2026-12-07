@@ -51,7 +51,8 @@ export function App() {
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
   const [answerLabel, setAnswerLabel] = useState<string | undefined>();
   const [wait, setWait] = useState<{ mode: "guess" | "card"; card: Flashcard | null } | null>(null);
-  const lastWasCheck = useRef(false);
+  const waitRef = useRef(wait);
+  waitRef.current = wait;
 
   // the Ent: its stage, what it is doing, and when the student last did something
   const [ent, setEnt] = useState({ stage: 5, awayDays: 0 });
@@ -120,16 +121,10 @@ export function App() {
 
   // show a wait activity when the tutor has been busy for a few seconds
   useEffect(() => {
-    if (status !== "busy") {
-      // an unrevealed card disappears with the reply; a guess in progress or revealed card stays until handled
-      setWait((w) => (w && w.mode === "card" ? null : w));
-      return;
-    }
+    // a flashcard stays until the student grades or closes it: the tutor's reply doesn't take it away
+    if (status !== "busy") return;
     const t = setTimeout(() => {
-      if (lastWasCheck.current) {
-        lastWasCheck.current = false;
-        setWait({ mode: "guess", card: null });
-      } else conn.current?.send({ t: "card_next" });
+      if (!waitRef.current) conn.current?.send({ t: "card_next" });
     }, WAIT_DELAY_MS);
     return () => clearTimeout(t);
   }, [status]);
@@ -356,7 +351,6 @@ export function App() {
   };
 
   const doAction = (action: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string) => {
-    lastWasCheck.current = action === "check";
     setWait(null);
     // the tutor looks at the task frame, or at what was written on the board since the last check when there is no
     // task frame or the new writing is mostly elsewhere (answers written under the tutor's questions, say)
@@ -494,7 +488,6 @@ export function App() {
           answerLabel={answerLabel}
           onSend={(text, answer) => {
             if (answer) {
-              lastWasCheck.current = true;
               lastCheckAt.current = Date.now();
             }
             conn.current?.send({ t: "user", text, answer: answer || undefined });
