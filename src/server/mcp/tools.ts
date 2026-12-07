@@ -163,6 +163,21 @@ export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: numbe
   return out;
 }
 
+/**
+ * The statement without the parts listed in it again ("… then answer: (a) … (b) …"): when a task has parts, they are
+ * shown once, as the parts.
+ */
+export function statementWithoutParts(statement: string, parts: readonly string[] | undefined): string {
+  if (!parts?.length) return statement.trim();
+  const m = /(^|[\s:;,.])\(?a[).]\s/i.exec(statement);
+  if (!m) return statement.trim();
+  return statement
+    .slice(0, m.index + m[1].length)
+    .replace(/[\s,;:–—-]*(then\s+)?(answer|find|solve)?\s*:?\s*$/i, "")
+    .trim()
+    .replace(/[^.?!]$/, (c) => c + ".");
+}
+
 const geometry = (f: Frame) => `${f.x},${f.y},${f.w},${f.h}`;
 const frameOpOf = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
 
@@ -244,7 +259,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         statement: z
           .string()
           .optional()
-          .describe("For task frames: the full task text with all given data. It is written at the top of the task frame (and its parts under it), and shown on the student's screens: don't write it again with board_text."),
+          .describe("For task frames: the full task text with all given data. It is written at the top of the task frame (and its parts under it), and shown on the student's screens: don't write it again with board_text. With parts, don't list them in the statement too."),
         parts: z.array(z.string()).optional().describe("For multi-part tasks: the parts in order (a, b, c…). Tick them off with task_part_done."),
       },
     },
@@ -255,9 +270,10 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (kind === "explain") hub.setCard(null);
         if (kind === "task") {
           // the task's text stands at the top of its frame, where the student writes the answer
-          const lines = [statement?.trim(), ...(parts ?? []).map((p, i) => `${String.fromCharCode(97 + i)}) ${p.trim()}`)].filter(Boolean).join("\n");
+          const st = statement ? statementWithoutParts(statement, parts) : undefined;
+          const lines = [st, ...(parts ?? []).map((p, i) => `${String.fromCharCode(97 + i)}) ${p.trim()}`)].filter(Boolean).join("\n");
           if (lines) await writeText(f, lines, "m", "black");
-          hub.setCard({ frameId: f.id, title, statement, parts: parts?.map((text) => ({ text, done: false })) });
+          hub.setCard({ frameId: f.id, title, statement: st, parts: parts?.map((text) => ({ text, done: false })) });
           if (answer) hub.answers.set(f.id, { answer, label: answerLabel });
           hub.onTask?.(f.id, answer ? (answerLabel ?? "Final answer") : undefined);
         }
