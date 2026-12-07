@@ -233,9 +233,12 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
   on the one you're on and ✓ on the ones done.
 - **Write on the board** with Excalidraw's tools: the pen (✏, or just start writing with a stylus), text, shapes,
   the eraser. Write your working inside the task frame.
+- **Pen and fingers** on a touch screen: the stylus always writes (even with the ✋ tool picked), one finger moves the
+  board, two fingers zoom.
 - **The tutor's drawings are safe.** Undo and the eraser never touch them. To move or delete one on purpose, click it
   with the selection tool.
-- **Ask anything** in the chat, in English or Ukrainian.
+- **Ask anything** in the chat, in English or Ukrainian. **A− / A+** above the chat makes the tutor's text smaller or
+  bigger.
 - **Quick questions:** the tutor sometimes asks a multiple-choice question on the card. Click your answer.
 - **While you wait** for the tutor, a flashcard from your lessons appears: **Show answer**, then **Didn't know**,
   **Hard** or **Knew it**. Right after Check it asks first where you think your mistake is.
@@ -245,13 +248,16 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
 1. Solve the task in its frame, then press **Check**.
 2. Pick how sure you are (*Guessing*, *Unsure*, *Fairly sure* or *Certain*): it helps the tutor and your statistics.
 3. The tutor reads your handwriting and answers with a verdict: **✓ correct**, **◐ partly correct** or **✗ not yet**.
-   It puts green / red / orange notes in a feedback frame next to your work, and ticks the part off on the task card.
+   Like a teacher with a red pen, it marks your writing itself: it circles or strikes the wrong step, underlines what
+   to look at again and ticks what is right, numbering the mistakes. Beside your work it notes each mistake, a hint,
+   and **Revise: …**, what to go over again. It also ticks the part off on the task card.
 4. When the task has a numeric answer, a box for it appears above the buttons (*final answer (optional)*). Type the
    number there: it is compared at once, before the full review arrives.
 
 You can check more than tasks:
 
-- **Check with no task open** checks whatever you wrote on the board since the last check.
+- **Check with no task open**, or after writing somewhere else (say, answers under the tutor's questions), checks
+  whatever you wrote on the board since the last check.
 - **✎ My space** opens an empty frame of your own, left of the frame you're on (the tutor's feedback goes on the
   right). Explain your reasoning or try your own example, then press **Check**. Pressed again, it takes you back to
   the same space.
@@ -342,7 +348,11 @@ Read and talk on the PC, write with a pen on a tablet (any tablet or 2-in-1 with
    - **the tablet** is the board, with **Check / Hint / My space / Next** at the side and the tutor's latest words at
      the bottom (tap them to read the whole message). **⛶** next to ⚙ puts the board on the whole screen;
    - **the PC** shows the chat, the plan, the task card and a live copy of the board.
-5. Close the page on the tablet, and the board comes back to the PC with everything you wrote.
+5. Close the page on the tablet, and the board comes back to the PC with everything you wrote. If the tablet's
+   connection drops for a moment, it picks up again by itself, with nothing lost.
+6. To get rid of the browser's address bar and tabs on the tablet: in Chrome, **⋮ → Cast, save and share → Install
+   page as app** (or the install icon in the address bar). Rivendell then opens in its own window; with **Use it as
+   the board only** set in its Settings, it opens straight as the board.
 
 ### 13. Two computers, one library
 
