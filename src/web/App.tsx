@@ -1,4 +1,4 @@
-import { mostlyOutside } from "./board/applyOp";
+import { mostlyOutside, unionBox } from "./board/applyOp";
 import { useEffect, useRef, useState } from "react";
 import type { Depth, LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card, Region } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
@@ -51,6 +51,8 @@ export function App() {
   const [activeTopic, setActiveTopic] = useState<string | undefined>();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
+  /** The current task's work frame, where the student writes its solution. */
+  const [workFrame, setWorkFrame] = useState<string | null>(null);
   const [answerLabel, setAnswerLabel] = useState<string | undefined>();
   const [wait, setWait] = useState<{ mode: "guess" | "card"; card: Flashcard | null } | null>(null);
   const waitRef = useRef(wait);
@@ -274,6 +276,7 @@ export function App() {
           break;
         case "task":
           setTaskFrame(m.frameId);
+          setWorkFrame(m.workId ?? null);
           setAnswerLabel(m.answerLabel);
           break;
         case "reset":
@@ -360,7 +363,8 @@ export function App() {
     let region: Region | undefined;
     if (action === "check") {
       const work = board.current?.workRegion(lastCheckAt.current) ?? null;
-      const box = taskFrame ? board.current?.frameBox(taskFrame) : null;
+      // the task with its work frame beside it
+      const box = taskFrame ? unionBox(board.current?.frameBox(taskFrame) ?? null, workFrame ? (board.current?.frameBox(workFrame) ?? null) : null) : null;
       if (!taskFrame) region = work ?? undefined;
       else if (work && box && mostlyOutside(work, box)) {
         region = work;

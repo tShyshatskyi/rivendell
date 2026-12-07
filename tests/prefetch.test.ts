@@ -29,7 +29,7 @@ describe("RecordingHub", () => {
     await call(c, "board_new_frame", { kind: "task", title: "Try it", answer: "5", answerLabel: "k =" });
     const snap = await call(c, "board_snapshot", {});
     expect(snap.isError).toBe(true);
-    expect(hub.layout.all().map((f) => f.id)).toEqual(["p1-f1", "p1-f2"]);
+    expect(hub.layout.all().map((f) => f.id)).toEqual(["p1-f1", "p1-f2", "p1-f3"]); // the task's work frame too
     expect(hub.ops.some((o) => o.op === "elements")).toBe(true);
     expect(hub.taskFrameId).toBe("p1-f2");
     await call(c, "packet_finish", { chat: "Here is the multiplier.", reference: "k = 1/(1-0.8) = 5" });
@@ -73,7 +73,8 @@ describe("FrameLayout import", () => {
     main.importFrames(prep.all().map((f) => ({ ...f, y: f.y + dy })));
     const c = main.get("p1-f2")!;
     expect(c.y).toBe(dy + prep.get("p1-f2")!.y);
-    expect(main.newFrame("explain", "d").y).toBe(c.y + c.h + 200);
+    const work = main.workOf("p1-f2")!; // came along with its task
+    expect(main.newFrame("explain", "d").y).toBe(c.y + Math.max(c.h, work.h) + 200);
     expect(main.newFrame("explain", "e").id).toBe("f3"); // own ids keep counting, no clash with p1-
   });
 });
@@ -139,7 +140,7 @@ describe("Prefetcher", () => {
     expect(pf.state).toBe("ready");
     const p = pf.take()!;
     expect(p.chat).toBe("Next: the multiplier.");
-    expect(p.frames.map((f) => f.title)).toEqual(["Next idea", "Practice"]);
+    expect(p.frames.map((f) => f.title)).toEqual(["Next idea", "Practice", "Your work"]);
     expect(p.taskFrameId).toBe(p.frames[1].id);
     expect(p.answer).toEqual({ answer: "5", label: "k =" });
     expect(made[0].prompts[0]).toContain("Student: hi");

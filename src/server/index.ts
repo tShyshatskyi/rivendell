@@ -265,7 +265,7 @@ export async function startServer(
     }
     const hasTask = p.taskFrameId && p.taskFrameId !== first?.id;
     pushChat({ kind: "agent_text", id: `prep-${first?.id ?? "x"}`, text: p.chat + (hasTask ? " (The task is in the next frame on the right.)" : "") });
-    if (p.taskFrameId) send({ t: "task", frameId: p.taskFrameId, answerLabel: p.answer ? (p.answer.label ?? "Final answer") : undefined });
+    if (p.taskFrameId) send({ t: "task", frameId: p.taskFrameId, answerLabel: p.answer ? (p.answer.label ?? "Final answer") : undefined, workId: hub.layout.workOf(p.taskFrameId)?.id });
     pendingNotes.push(shownNote(p, shifted.frames.map((f) => f.title)));
     maybePrefetch();
   }
@@ -279,7 +279,7 @@ export async function startServer(
     recorder?.add(e);
     send({ t: "chat", event: e });
   };
-  hub.onTask = (frameId, answerLabel) => send({ t: "task", frameId, answerLabel });
+  hub.onTask = (frameId, answerLabel) => send({ t: "task", frameId, answerLabel, workId: hub.layout.workOf(frameId)?.id });
   const setStatus = (agentStatus: AgentStatus, detail?: string) => {
     status = { agent: agentStatus, detail };
     send({ t: "status", ...status, topic });

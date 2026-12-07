@@ -247,7 +247,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_new_frame",
     {
       description:
-        "Open a new frame on the board and move the student's view to it. kind=explain for teaching, kind=task for an exercise the student solves by hand inside the frame. Returns the frame id.",
+        "Open a new frame on the board and move the student's view to it. kind=explain for teaching, kind=task for an exercise: the task frame holds the statement (and anything you add for it); the student solves it by hand in its \"Your work\" frame, which appears on its left. Returns the task frame's id (use it for snapshots, marks and feedback; they cover the work frame too).",
       inputSchema: {
         kind: z.enum(["explain", "task"]),
         title: z.string().describe("Short title shown on the frame"),
@@ -266,7 +266,9 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ kind, title, answer, answerLabel, statement, parts }) =>
       guarded(async () => {
         const f = L.newFrame(kind, title);
-        await send([frameOp(f), { op: "focus", frameId: f.id }]);
+        // a task comes with its work frame on the left: the student writes there, beside the statement
+        const work = kind === "task" ? L.workOf(f.id) : undefined;
+        await send(work ? [frameOp(f), frameOp(work), { op: "focus", frameId: work.id, alsoShow: f.id }] : [frameOp(f), { op: "focus", frameId: f.id }]);
         if (kind === "explain") hub.setCard(null);
         if (kind === "task") {
           // the task's text stands at the top of its frame, where the student writes the answer
@@ -447,11 +449,15 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           const png = await hub.snapshot("work", hub.workRegion);
           return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
         }
-        const f = frameId ? L.get(frameId) : ([...L.all()].reverse().find((x) => x.kind === "task" || x.kind === "space") ?? L.latest());
+        let f = frameId ? L.get(frameId) : ([...L.all()].reverse().find((x) => x.kind === "task" || x.kind === "space") ?? L.latest());
         if (!f) throw new Error("There are no frames on the board yet.");
+        // a task's work frame is looked at as its task (the two together)
+        if (f.kind === "space" && f.forTask && L.workOf(f.forTask) === f) f = L.get(f.forTask)!;
         hub.lastShot = f.id;
+        // a task is seen with its work frame beside it
+        const both = L.workOf(f.id) ? L.taskBox(f.id) : null;
         try {
-          const png = await hub.snapshot(f.id);
+          const png = both ? await hub.snapshot(f.id, both) : await hub.snapshot(f.id);
           return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
         } catch (e) {
           if (!/not on the board/.test((e as Error).message)) throw e;
@@ -495,7 +501,8 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           .map((e) => ({ x: Number(e.x), y: Number(e.y), w: Number(e.width), h: Number(e.height) }))
           .filter((o) => [o.x, o.y, o.w, o.h].every(Number.isFinite) && o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.h && o.y + o.h > b.y);
         const skeleton = marksSkeleton(marks, b, ink);
-        const frame = key !== "work" && L.get(key) ? key : null;
+        // marks on a task with a work frame span both frames: they belong to neither (a frame would clip them)
+        const frame = key !== "work" && L.get(key) && !L.workOf(key) ? key : null;
         await send([{ op: "elements", frameId: frame, skeleton }]);
         return ok(`${marks.length} mark${marks.length > 1 ? "s" : ""} on the work`);
       }),
@@ -524,7 +531,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           const pos = L.place(fb.id, box.w, box.h);
           return { type: "text", x: pos.x, y: pos.y, text: box.wrapped, fontSize: 24, strokeColor: COLORS[n.color ?? "black"] };
         });
-        ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId, alsoShow: fb.id });
+        ops.push({ op: "elements", frameId: fb.id, skeleton }, { op: "focus", frameId: L.workOf(frameId)?.id ?? frameId, alsoShow: fb.id });
         await send(ops);
         return ok(`feedback added under ${frameId}`);
       }),

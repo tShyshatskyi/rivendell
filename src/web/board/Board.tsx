@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type 
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import type { BoardOp, Region } from "../../shared/protocol";
+import { WORK_TITLE, type BoardOp, type Region } from "../../shared/protocol";
 import { renderPdfPage } from "./pdf";
 import { applyOps, elementsInFrame, elementsInRegion, mergeMirror, sceneChanges, studentWorkRegion, tutorLockChanges, type ApplyDeps, type El, type FileData, type Scene } from "./applyOp";
 import { readPref, writePref } from "../prefs";
@@ -302,7 +302,8 @@ export function Board({
         a.updateScene({ elements: next.elements as never, captureUpdate: CaptureUpdateAction.NEVER });
         syncTutorLocks(a, a.getAppState().activeTool.type);
         for (const op of ops) {
-          if (op.op === "frame" && (op.kind === "task" || op.kind === "space") && !known.has(op.id)) onTaskFrame(op.id);
+          // a task's work frame is not a task of its own (the task message names both)
+          if (op.op === "frame" && (op.kind === "task" || (op.kind === "space" && op.title !== WORK_TITLE)) && !known.has(op.id)) onTaskFrame(op.id);
           if (op.op === "frame" && op.kind === "explain" && !known.has(op.id)) onTaskFrame(null);
           if (op.op === "focus") {
             const frame = next.elements.find((e) => e.id === op.frameId);

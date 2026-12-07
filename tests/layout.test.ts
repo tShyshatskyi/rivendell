@@ -26,12 +26,27 @@ describe("FrameLayout (top to bottom, sized by content)", () => {
     expect(f.w).toBe(40 + 600 + 40 + 600 + 40);
   });
 
-  it("gives a task frame room to write below its content", () => {
+  it("gives a task a work frame on its left, on its row, with room to write", () => {
     const l = new FrameLayout();
     const t = l.newFrame("task", "Try it");
     l.place(t.id, 500, 60);
-    expect(t.h).toBe(40 + 60 + 40 + WRITE_SPACE);
+    const w = l.workOf(t.id)!;
+    expect(w).toMatchObject({ kind: "space", title: "Your work", y: t.y });
+    expect(w.x + w.w + GAP).toBe(t.x);
+    expect(w.h).toBeGreaterThanOrEqual(WRITE_SPACE);
     expect(t.w).toBeGreaterThanOrEqual(1100);
+    // the task frame keeps only a little room: the writing is in the work frame
+    expect(t.h).toBeLessThan(40 + 60 + 40 + WRITE_SPACE);
+    expect(l.taskBox(t.id)).toEqual({ x: w.x, y: t.y, w: t.x + t.w - w.x, h: Math.max(t.h, w.h) });
+  });
+
+  it("the tutor adding to a task frame never moves the student's work frame beside it", () => {
+    const l = new FrameLayout();
+    const t = l.newFrame("task", "Try it");
+    const w = l.workOf(t.id)!;
+    const at = { x: w.x, y: w.y };
+    for (let i = 0; i < 8; i++) l.place(t.id, 1000, 200);
+    expect({ x: w.x, y: w.y }).toEqual(at);
   });
 
   it("pushes the frames below down when an earlier frame grows, and says so", () => {
@@ -48,15 +63,18 @@ describe("FrameLayout (top to bottom, sized by content)", () => {
     expect(l.newFrame("explain", "C").y).toBe(b.y + b.h + GAP);
   });
 
-  it("puts feedback to the right of its task; a tall feedback pushes the next frames down", () => {
+  it("puts a task's feedback left of its work frame; a tall feedback pushes the next frames down", () => {
     const l = new FrameLayout();
     const t = l.newFrame("task", "Try it");
     l.place(t.id, 500, 60);
     const fb = l.feedbackFor(t.id);
-    expect(fb).toMatchObject({ x: t.x + t.w + GAP, y: t.y });
+    const w = l.workOf(t.id)!;
+    expect(fb.y).toBe(t.y);
+    for (let i = 0; i < 6; i++) l.place(fb.id, 300, 40);
+    expect(fb.x + fb.w).toBeLessThanOrEqual(w.x - GAP / 2);
     expect(l.feedbackFor(t.id).id).toBe(fb.id);
     const next = l.newFrame("explain", "Next");
-    expect(next.y).toBe(t.y + Math.max(t.h, fb.h) + GAP);
+    expect(next.y).toBe(t.y + Math.max(t.h, fb.h, w.h) + GAP);
     l.takeShifts();
     const before = next.y;
     for (let i = 0; i < 12; i++) l.place(fb.id, 800, 100);
@@ -86,16 +104,16 @@ describe("FrameLayout (top to bottom, sized by content)", () => {
 });
 
 describe("my space beside the frame you are on", () => {
-  it("sits left of the frame, on its row; the frame's feedback stays on the right", () => {
+  it("sits left of the frame, on its row; for a task it is the task's work frame", () => {
     const L = new FrameLayout();
-    const task = L.newFrame("task", "Elasticity");
-    const fb = L.feedbackFor(task.id);
-    const s = L.spaceFor(task.id);
+    const ex = L.newFrame("explain", "Elasticity");
+    const s = L.spaceFor(ex.id);
     expect(s.kind).toBe("space");
-    expect(s.y).toBe(task.y);
-    expect(s.x + s.w + GAP).toBe(task.x);
-    expect(fb.x).toBeGreaterThan(task.x);
-    expect(L.spaceFor(task.id)).toBe(s); // pressed again: the same space
+    expect(s.y).toBe(ex.y);
+    expect(s.x + s.w + GAP).toBe(ex.x);
+    expect(L.spaceFor(ex.id)).toBe(s); // pressed again: the same space
+    const task = L.newFrame("task", "Try it");
+    expect(L.spaceFor(task.id)).toBe(L.workOf(task.id));
   });
 
   it("its own feedback goes further left, never over the frame it belongs to", () => {

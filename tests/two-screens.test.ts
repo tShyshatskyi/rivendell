@@ -58,7 +58,7 @@ describe("a PC and a tablet together", () => {
     await c.callTool({ name: "board_new_frame", arguments: { kind: "task", title: "Try it" } });
     const batch = (await pad.waitFor((m) => m.t === "board" && m.reqId !== "replay")) as unknown as { reqId: string };
     expect(pc.msgs.some((m) => m.t === "board" && m.reqId !== "replay")).toBe(false); // the desk doesn't draw
-    expect(await pc.waitFor((m) => m.t === "follow")).toMatchObject({ frameId: "f1" });
+    expect(await pc.waitFor((m) => m.t === "follow")).toMatchObject({ frameId: "f2" }); // the task's work frame, where the student writes
     expect(await pc.waitFor((m) => m.t === "task")).toMatchObject({ frameId: "f1" });
 
     // the student writes on the tablet; the PC sees it

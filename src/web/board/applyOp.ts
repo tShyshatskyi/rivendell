@@ -174,6 +174,14 @@ export function mergeMirror<T extends { id: string; version?: number }>(current:
 
 type Box = { x: number; y: number; w: number; h: number };
 /** Less than half of the new writing `work` lies inside `frame`: the student wrote it elsewhere. */
+/** The smallest box around both (either may be missing). */
+export function unionBox(a: Box | null, b: Box | null): Box | null {
+  if (!a || !b) return a ?? b;
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
 export function mostlyOutside(work: Box, frame: Box): boolean {
   const ix = Math.max(0, Math.min(work.x + work.w, frame.x + frame.w) - Math.max(work.x, frame.x));
   const iy = Math.max(0, Math.min(work.y + work.h, frame.y + frame.h) - Math.max(work.y, frame.y));

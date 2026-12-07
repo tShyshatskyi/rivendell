@@ -58,6 +58,8 @@ export const DEPTHS: { id: Depth; label: string; hint: string }[] = [
   { id: "standard", label: "Standard", hint: "everything the course expects" },
   { id: "deep", label: "Deep", hint: "every detail, harder problems, until it's solid" },
 ];
+/** The title of a task's work frame (where the student writes, left of the task). */
+export const WORK_TITLE = "Your work";
 export type SessionRequest = { topics: string[]; depth: Depth };
 
 export type ServerMsg =
@@ -74,7 +76,8 @@ export type ServerMsg =
   | { t: "chat"; event: ChatEvent }
   | { t: "status"; agent: AgentStatus; detail?: string; topic?: string }
   | { t: "reset" }
-  | { t: "task"; frameId: string; answerLabel?: string }
+  /** The current task; workId is its "Your work" frame, where the student writes (a check looks at both). */
+  | { t: "task"; frameId: string; answerLabel?: string; workId?: string }
   | { t: "card"; card?: { id: string; front: string; back: string; choices?: string[]; answer?: number } }
   | { t: "ent"; stage: number; awayDays: number }
   /** The running lesson: which course and topic, and the saved session it is recorded in. */

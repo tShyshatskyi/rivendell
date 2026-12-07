@@ -12,42 +12,46 @@ describe("the layout makes room for the student's own writing", () => {
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.h + 50 + 900 + GAP);
   });
 
-  it("a task frame grows when the student writes near its bottom, and the frames below move down", () => {
+  it("a task's work frame grows when the student writes near its bottom, and the frames below move down", () => {
     const L = new FrameLayout();
     const t = L.newFrame("task", "T");
+    const w = L.workOf(t.id)!;
     const below = L.newFrame("explain", "Next");
     const y0 = below.y;
-    const h0 = t.h;
-    L.studentWork([stroke(100, t.y + t.h - 60, 400, 50)]);
-    expect(t.h).toBeGreaterThan(h0);
+    const h0 = w.h;
+    L.studentWork([stroke(w.x + 100, w.y + w.h - 60, 400, 50)]);
+    expect(w.h).toBeGreaterThan(h0);
     expect(below.y).toBeGreaterThan(y0);
     expect(L.takeShifts().length).toBeGreaterThan(0);
   });
 
-  it("writing in the middle of a task frame does not grow it", () => {
+  it("writing in the middle of a work frame does not grow it", () => {
     const L = new FrameLayout();
     const t = L.newFrame("task", "T");
-    const h0 = t.h;
-    L.studentWork([stroke(100, t.y + 100, 400, 60)]);
-    expect(t.h).toBe(h0);
+    const w = L.workOf(t.id)!;
+    const h0 = w.h;
+    L.studentWork([stroke(w.x + 100, w.y + 100, 400, 60)]);
+    expect(w.h).toBe(h0);
   });
 
   it("the next task gets as much room as the student used last time", () => {
     const L = new FrameLayout();
     const t = L.newFrame("task", "T1");
+    const w = L.workOf(t.id)!;
     // the student filled the room and kept going: 900 px of writing
-    L.studentWork([stroke(100, t.y + 60, 500, 900)]);
+    L.studentWork([stroke(w.x + 100, w.y + 60, 500, 900)]);
     const t2 = L.newFrame("task", "T2");
-    expect(t2.h).toBeGreaterThan(WRITE_SPACE + 300);
+    expect(L.workOf(t2.id)!.h).toBeGreaterThan(WRITE_SPACE + 300);
   });
 
   it("someone who writes small gets a smaller box, never below a minimum", () => {
     const L = new FrameLayout();
     const t = L.newFrame("task", "T1");
-    L.studentWork([stroke(100, t.y + 60, 300, 80)]);
-    const t2 = L.newFrame("task", "T2");
-    expect(t2.h).toBeLessThan(WRITE_SPACE + 100);
-    expect(t2.h).toBeGreaterThanOrEqual(300);
+    const w = L.workOf(t.id)!;
+    L.studentWork([stroke(w.x + 100, w.y + 60, 300, 80)]);
+    const w2 = L.workOf(L.newFrame("task", "T2").id)!;
+    expect(w2.h).toBeLessThan(WRITE_SPACE + 100);
+    expect(w2.h).toBeGreaterThanOrEqual(300);
   });
 
   it("the tutor's own elements and deleted strokes don't count", () => {

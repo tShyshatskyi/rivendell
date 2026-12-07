@@ -97,6 +97,23 @@ describe("board MCP tools", () => {
     expect(browser.ops[0].op).toBe("frame");
   });
 
+  it("board_snapshot of a task looks at the task and its work frame together", async () => {
+    await call(client, "board_new_frame", { kind: "task", title: "Task 1" });
+    const regions: unknown[] = [];
+    hub.attach((m: ServerMsg) =>
+      queueMicrotask(() => {
+        if (m.t === "board") hub.receive({ t: "board_ack", reqId: m.reqId });
+        else if (m.t === "snapshot_req") {
+          regions.push(m.region);
+          hub.receive({ t: "snapshot", reqId: m.reqId, pngBase64: "UkVHSU9O" });
+        }
+      }),
+    );
+    await call(client, "board_snapshot", {});
+    expect(regions[0]).toEqual(hub.layout.taskBox("f1"));
+    expect((regions[0] as { x: number }).x).toBeLessThan(0); // the work frame is on the left
+  });
+
   it("board_snapshot returns the png as image content", async () => {
     await call(client, "board_new_frame", { kind: "task", title: "Task 1" });
     const r = await call(client, "board_snapshot", {});
@@ -104,7 +121,7 @@ describe("board MCP tools", () => {
   });
 
   it("board_snapshot of a frame gone missing on the board: looks where it was and puts it back", async () => {
-    await call(client, "board_new_frame", { kind: "task", title: "Task 1" });
+    await call(client, "board_new_frame", { kind: "explain", title: "Idea 1" });
     const reqs: unknown[] = [];
     hub.attach((m: ServerMsg) =>
       queueMicrotask(() => {
@@ -118,7 +135,7 @@ describe("board MCP tools", () => {
       }),
     );
     browser.ops = [];
-    const r = await call(client, "board_snapshot", {});
+    const r = await call(client, "board_snapshot", { frameId: "f1" });
     expect(r.isError).toBeFalsy();
     expect(r.content[0]).toMatchObject({ type: "image", data: "UkVHSU9O" });
     expect(reqs[1]).toMatchObject({ x: expect.any(Number), w: expect.any(Number) });
@@ -140,7 +157,7 @@ describe("board MCP tools", () => {
     });
     expect(r.isError).toBeFalsy();
     const op = browser.ops.find((o) => o.op === "elements");
-    expect(op && op.op === "elements" && op.frameId).toBe("f1");
+    expect(op && op.op === "elements" && op.frameId).toBe(null); // the task and its work frame: in neither
     const sk = (op && op.op === "elements" ? op.skeleton : []) as { type: string; x: number; y: number; width?: number; text?: string; strokeColor?: string }[];
     const ring = sk.find((e) => e.type === "ellipse")!;
     // box 100..300 × 100..200 on the board, with a margin
@@ -298,7 +315,7 @@ describe("task answers", () => {
     await call(client, "board_new_frame", { kind: "task", title: "Multiplier", answer: "1/(1-0.8)", answerLabel: "k =" });
     await call(client, "board_new_frame", { kind: "task", title: "Explain" });
     expect(hub.answers.get("f1")).toEqual({ answer: "1/(1-0.8)", label: "k =" });
-    expect(announced).toEqual([["f1", "k ="], ["f2", undefined]]);
+    expect(announced).toEqual([["f1", "k ="], ["f3", undefined]]); // f2 is the first task's work frame
   });
 });
 

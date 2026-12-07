@@ -1,8 +1,9 @@
 // Decides where frames and their content go on the infinite board, so the agent never has to think in coordinates.
-// Frames stack top to bottom like a notebook; feedback sits to the right of its task, the student's own space to the
-// left of the frame they were on (and the feedback on that space further left). Each frame is as big as
-// what it holds (a task also gets room to write). When an earlier frame grows, everything below moves down.
-import type { BoardOp, FrameKind } from "../shared/protocol";
+// Frames stack top to bottom like a notebook, in columns: the tutor's frames on the right; a task's "Your work" frame
+// (where the student writes) on its left; the tutor's feedback on that work further left. So the tutor adding to its
+// frame never runs into the student's writing. Each frame is as big as what it holds (a work frame gets room to
+// write). When an earlier row grows, everything below moves down.
+import { WORK_TITLE, type BoardOp, type FrameKind } from "../shared/protocol";
 
 export type Frame = {
   id: string;
@@ -38,6 +39,8 @@ const MIN_W: Record<FrameKind, number> = { explain: 700, task: 1100, space: 1100
 const MIN_H = 160;
 const writes = (k: FrameKind) => k === "task" || k === "space";
 const writeRoom = (f: Frame) => f.room ?? (writes(f.kind) ? WRITE_SPACE : 0);
+/** A task frame keeps a little room under its statement (the student writes in its work frame). */
+const TASK_ROOM = 120;
 /** Handwriting this close to a writing frame's bottom grows the frame. */
 const GROW_AT = 150;
 
@@ -79,10 +82,28 @@ export class FrameLayout {
 
   newFrame(kind: FrameKind, title: string): Frame {
     const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: 0, y: this.nextFrameY, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
-    if (writes(kind)) f.room = this.roomToWrite();
+    if (writes(kind)) f.room = kind === "task" ? TASK_ROOM : this.roomToWrite();
     this.fit(f);
     this.frames.push(f);
+    // a task's work frame goes on its left right away
+    if (kind === "task") this.spaceFor(f.id, WORK_TITLE);
     return f;
+  }
+
+  /** The frame where the student writes a task's solution (its work frame), if it has one. */
+  workOf(taskId: string): Frame | undefined {
+    return this.frames.find((f) => f.kind === "space" && f.forTask === taskId && this.get(taskId)?.kind === "task");
+  }
+
+  /** The task frame and its work frame together, as one box (what a check looks at). */
+  taskBox(taskId: string): { x: number; y: number; w: number; h: number } | null {
+    const t = this.get(taskId);
+    if (!t) return null;
+    const w = this.workOf(taskId);
+    if (!w) return { x: t.x, y: t.y, w: t.w, h: t.h };
+    const x0 = Math.min(t.x, w.x);
+    const y0 = Math.min(t.y, w.y);
+    return { x: x0, y: y0, w: Math.max(t.x + t.w, w.x + w.w) - x0, h: Math.max(t.y + t.h, w.y + w.h) - y0 };
   }
 
   /** The feedback frame to the right of a task frame, or to the left of a space (created on first use). */
@@ -90,13 +111,16 @@ export class FrameLayout {
     const existing = this.frames.find((f) => f.kind === "feedback" && f.forTask === taskId);
     if (existing) return existing;
     const t = this.mustGet(taskId);
-    const left = t.kind === "space" && t.forTask !== undefined;
+    // feedback on the student's writing goes on its left: a task's beside its work frame, a space's beside the space
+    const work = t.kind === "task" ? this.workOf(taskId) : undefined;
+    const left = !!work || (t.kind === "space" && t.forTask !== undefined);
+    const anchorX = work ? work.x : t.x;
     const f: Frame = {
       id: `${this.prefix}f${++this.seq}`,
       kind: "feedback",
       title: `Feedback: ${t.title}`,
       forTask: taskId,
-      x: left ? t.x - GAP - MIN_W.feedback : t.x + t.w + GAP,
+      x: left ? anchorX - GAP - MIN_W.feedback : t.x + t.w + GAP,
       y: t.y,
       w: 0,
       h: 0,
@@ -112,12 +136,12 @@ export class FrameLayout {
   }
 
   /** The student's own space beside a frame, on its left (the same one when asked again). */
-  spaceFor(anchorId: string): Frame {
+  spaceFor(anchorId: string, title = "My space: explain your thinking"): Frame {
     const existing = this.frames.find((f) => f.kind === "space" && f.forTask === anchorId);
     if (existing) return existing;
     const a = this.mustGet(anchorId);
     const w = MIN_W.space;
-    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "space", title: "My space: explain your thinking", forTask: anchorId, x: a.x - GAP - w, y: a.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0, wrapW: w, room: this.roomToWrite() };
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "space", title, forTask: anchorId, x: a.x - GAP - w, y: a.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0, wrapW: w, room: this.roomToWrite() };
     this.frames.push(f);
     this.fit(f);
     return f;
@@ -218,9 +242,12 @@ export class FrameLayout {
     return this.frames.find((f) => f.id === frameId);
   }
 
+  /** The newest frame (of a kind): a task's work frame doesn't count, it belongs to its task. */
   latest(kind?: FrameKind): Frame | undefined {
     for (let i = this.frames.length - 1; i >= 0; i--) {
-      if (!kind || this.frames[i].kind === kind) return this.frames[i];
+      const f = this.frames[i];
+      if (f.kind === "space" && f.forTask && this.workOf(f.forTask) === f) continue;
+      if (!kind || f.kind === kind) return f;
     }
     return undefined;
   }
