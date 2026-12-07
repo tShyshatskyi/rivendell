@@ -112,7 +112,31 @@ const MARGIN_W = 170;
  * thin, see-through marks and a small number; each label goes in the margin right of the work, joined to its mark by
  * a dashed line, so nothing is written over the student's text.
  */
-export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: number; h: number }, ink: { x: number; y: number; w: number; h: number }[] = []): unknown[] {
+type InkBox = { x: number; y: number; w: number; h: number; /** the student's own stroke */ own?: boolean };
+
+/**
+ * A mark's box as the tutor guessed it from the picture, moved onto the student's actual strokes: the strokes whose
+ * middle is in the box (or close around it), within limits. Nothing there: the guess stays.
+ */
+export function snapToInk(box: { x0: number; y0: number; x1: number; y1: number }, ink: readonly InkBox[]): { x0: number; y0: number; x1: number; y1: number } {
+  const slack = Math.max(30, 0.25 * Math.max(box.x1 - box.x0, box.y1 - box.y0));
+  const E = { x0: box.x0 - slack, y0: box.y0 - slack, x1: box.x1 + slack, y1: box.y1 + slack };
+  const hit = ink.filter((o) => {
+    if (!o.own) return false;
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h / 2;
+    return cx >= E.x0 && cx <= E.x1 && cy >= E.y0 && cy <= E.y1;
+  });
+  if (!hit.length) return box;
+  return {
+    x0: Math.max(E.x0, Math.min(...hit.map((o) => o.x))),
+    y0: Math.max(E.y0, Math.min(...hit.map((o) => o.y))),
+    x1: Math.min(E.x1, Math.max(...hit.map((o) => o.x + o.w))),
+    y1: Math.min(E.y1, Math.max(...hit.map((o) => o.y + o.h))),
+  };
+}
+
+export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: number; h: number }, ink: InkBox[] = []): unknown[] {
   const out: unknown[] = [];
   const pad = 10;
   const marginX = b.x + b.w + 20;
@@ -120,10 +144,11 @@ export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: numbe
   const sorted = [...marks].sort((m1, m2) => Math.min(m1.box[1], m1.box[3]) - Math.min(m2.box[1], m2.box[3]));
   for (const m of sorted) {
     const [l, t, r, bt] = m.box;
-    const x0 = b.x + Math.min(l, r) * b.w;
-    const x1 = b.x + Math.max(l, r) * b.w;
-    const y0 = b.y + Math.min(t, bt) * b.h;
-    const y1 = b.y + Math.max(t, bt) * b.h;
+    // onto the strokes the tutor meant: its box is read off a picture and is often a little off
+    const { x0, y0, x1, y1 } = snapToInk(
+      { x0: b.x + Math.min(l, r) * b.w, x1: b.x + Math.max(l, r) * b.w, y0: b.y + Math.min(t, bt) * b.h, y1: b.y + Math.max(t, bt) * b.h },
+      ink,
+    );
     const color = COLORS[m.color ?? (m.kind === "tick" ? "green" : "red")];
     const pen = { strokeColor: color, strokeWidth: 2, roughness: 1, opacity: 75 };
     let right = x1; // where the leader starts
@@ -141,10 +166,10 @@ export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: numbe
     // the mistake's number right at the mark, small, at its top-right corner
     const num = /^(\d+)\s*[:.)—-]/.exec(label)?.[1];
     if (num) {
-      out.push({ type: "text", x: right + 4, y: y0 - pad - 22, text: num, fontSize: 20, strokeColor: color });
-      right += 22;
+      out.push({ type: "text", x: right + 4, y: y0 - pad - 26, text: num, fontSize: 24, strokeColor: color });
+      right += 26;
     }
-    const size = 20;
+    const size = 24;
     let box = textBox(label, size, MARGIN_W);
     const ly = Math.max(nextFree, (y0 + y1) / 2 - box.h / 2);
     // just right of whatever is on the board at the label's height (the student's line, a table…), if it fits in the
@@ -498,7 +523,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         const ink = hub
           .scene()
           .elements.filter((e) => !e.isDeleted && e.type !== "frame")
-          .map((e) => ({ x: Number(e.x), y: Number(e.y), w: Number(e.width), h: Number(e.height) }))
+          .map((e) => ({ x: Number(e.x), y: Number(e.y), w: Number(e.width), h: Number(e.height), own: !(e.customData as { tutor?: boolean } | undefined)?.tutor && e.type === "freedraw" }))
           .filter((o) => [o.x, o.y, o.w, o.h].every(Number.isFinite) && o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.h && o.y + o.h > b.y);
         const skeleton = marksSkeleton(marks, b, ink);
         // marks on a task with a work frame span both frames: they belong to neither (a frame would clip them)

@@ -71,3 +71,28 @@ describe("labels sit right next to the writing", () => {
     expect(sk.find((e) => e.type === "text" && e.text === "1: sign")!.x).toBeGreaterThan(1100);
   });
 });
+
+describe("marks land on the student's strokes", () => {
+  it("a slightly-off box moves onto the strokes it was meant for", async () => {
+    const { snapToInk } = await import("../src/server/mcp/tools");
+    const ink = [
+      { x: 200, y: 300, w: 120, h: 40, own: true }, // "1/0.2 = 5"
+      { x: 330, y: 305, w: 40, h: 35, own: true },
+      { x: 200, y: 500, w: 200, h: 40, own: true }, // the next line, far below
+    ];
+    const s = snapToInk({ x0: 230, y0: 330, x1: 400, y1: 380 }, ink);
+    expect(s).toEqual({ x0: 200, y0: 300, x1: 370, y1: 340 });
+  });
+  it("the tutor's own drawings and empty places leave the box as it was", async () => {
+    const { snapToInk } = await import("../src/server/mcp/tools");
+    const box = { x0: 100, y0: 100, x1: 200, y1: 150 };
+    expect(snapToInk(box, [{ x: 110, y: 110, w: 50, h: 20 }])).toEqual(box);
+    expect(snapToInk(box, [])).toEqual(box);
+  });
+  it("a huge stroke nearby doesn't blow the mark up beyond its surroundings", async () => {
+    const { snapToInk } = await import("../src/server/mcp/tools");
+    const s = snapToInk({ x0: 100, y0: 100, x1: 200, y1: 150 }, [{ x: 0, y: 0, w: 300, h: 260, own: true }]);
+    expect(s.x0).toBeGreaterThanOrEqual(70);
+    expect(s.x1).toBeLessThanOrEqual(230);
+  });
+});
