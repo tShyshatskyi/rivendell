@@ -125,6 +125,11 @@ export class BoardHub {
     this.syncedAt = Math.max(this.syncedAt, (m.after ? this.marks.get(m.after) : undefined) ?? this.replayedAt);
   }
 
+  /** Let the layout see the student's strokes (see FrameLayout.studentWork); true when a frame grew. */
+  studentWork(): boolean {
+    return this.layout.studentWork([...this.els.values()] as never);
+  }
+
   scene(): { elements: SceneEl[]; files: Record<string, unknown> } {
     return { elements: [...this.els.values()], files: { ...this.files } };
   }

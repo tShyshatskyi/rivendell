@@ -21,7 +21,12 @@ export type Frame = {
   right: number;
   /** Content wraps at this width instead of FLOW_W (a frame that must not grow into its neighbour). */
   wrapW?: number;
+  /** Empty room for handwriting below the content (set when the frame is made, from how much the student wrote before). */
+  room?: number;
 };
+
+/** An element of the synced board, as far as the layout cares. */
+export type BoardEl = { id: string; type: string; x: number; y: number; width: number; height: number; isDeleted?: boolean; customData?: unknown };
 
 /** Content wraps at this width. */
 export const FLOW_W = 1400;
@@ -31,7 +36,10 @@ export const WRITE_SPACE = 450;
 const PAD = 40;
 const MIN_W: Record<FrameKind, number> = { explain: 700, task: 1100, space: 1100, feedback: 700 };
 const MIN_H = 160;
-const writeRoom = (k: FrameKind) => (k === "task" || k === "space" ? WRITE_SPACE : 0);
+const writes = (k: FrameKind) => k === "task" || k === "space";
+const writeRoom = (f: Frame) => f.room ?? (writes(f.kind) ? WRITE_SPACE : 0);
+/** Handwriting this close to a writing frame's bottom grows the frame. */
+const GROW_AT = 150;
 
 export type FrameInit = Pick<Frame, "id" | "kind" | "title" | "x" | "y" | "w" | "h"> & Partial<Frame>;
 type ShiftOp = Extract<BoardOp, { op: "shift" }>;
@@ -41,6 +49,10 @@ export class FrameLayout {
   private seq = 0;
   private prefix: string;
   private shifts: ShiftOp[] = [];
+  /** Bottom of the student's own strokes (they may write anywhere): new frames go below it. */
+  private floor = -Infinity;
+  /** How tall the student's writing was in each writing frame, to size the next one. */
+  private used = new Map<string, number>();
 
   constructor(opts: { idPrefix?: string } = {}) {
     this.prefix = opts.idPrefix ?? "";
@@ -48,7 +60,8 @@ export class FrameLayout {
 
   /** y where the next new frame will go: below everything. */
   get nextFrameY(): number {
-    return this.frames.length ? Math.max(...this.frames.map((f) => f.y + f.h)) + GAP : 0;
+    const bottom = Math.max(this.floor, ...this.frames.map((f) => f.y + f.h));
+    return bottom === -Infinity ? 0 : bottom + GAP;
   }
 
   /**
@@ -66,6 +79,7 @@ export class FrameLayout {
 
   newFrame(kind: FrameKind, title: string): Frame {
     const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: 0, y: this.nextFrameY, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
+    if (writes(kind)) f.room = this.roomToWrite();
     this.fit(f);
     this.frames.push(f);
     return f;
@@ -103,7 +117,7 @@ export class FrameLayout {
     if (existing) return existing;
     const a = this.mustGet(anchorId);
     const w = MIN_W.space;
-    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "space", title: "My space: explain your thinking", forTask: anchorId, x: a.x - GAP - w, y: a.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0, wrapW: w };
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind: "space", title: "My space: explain your thinking", forTask: anchorId, x: a.x - GAP - w, y: a.y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0, wrapW: w, room: this.roomToWrite() };
     this.frames.push(f);
     this.fit(f);
     return f;
@@ -146,6 +160,46 @@ export class FrameLayout {
     this.frames = [];
     this.seq = 0;
     this.shifts = [];
+    this.floor = -Infinity;
+    this.used.clear();
+  }
+
+  /**
+   * The student's strokes as the board last synced them. New frames go below them; a writing frame whose bottom the
+   * student is writing near grows (the frames below move down); and how much they wrote sizes the next task's room.
+   * Returns whether any frame grew.
+   */
+  studentWork(elements: readonly BoardEl[]): boolean {
+    const mine = elements.filter(
+      (e) => !e.isDeleted && e.type !== "frame" && !(e.customData as { tutor?: boolean } | undefined)?.tutor && Number.isFinite(e.y) && Number.isFinite(e.height),
+    );
+    if (!mine.length) return false;
+    this.floor = Math.max(...mine.map((e) => e.y + Math.max(0, e.height)));
+    let grew = false;
+    for (const f of this.frames) {
+      if (!writes(f.kind)) continue;
+      const inside = mine.filter((e) => {
+        const cx = e.x + e.width / 2;
+        return cx >= f.x && cx <= f.x + f.w && e.y >= f.y && e.y <= f.y + f.h;
+      });
+      if (!inside.length) continue;
+      const bottom = Math.max(...inside.map((e) => e.y + Math.max(0, e.height)));
+      const content = f.y + (f.rowH ? f.cy + f.rowH + PAD : f.cy);
+      this.used.set(f.id, Math.max(this.used.get(f.id) ?? 0, bottom - content));
+      if (bottom > f.y + f.h - GROW_AT) {
+        f.h = bottom - f.y + 2 * GROW_AT;
+        this.fit(f);
+        grew = true;
+      }
+    }
+    return grew;
+  }
+
+  /** Room to write in a new task: a bit more than the student used in their last few, within sensible bounds. */
+  private roomToWrite(): number {
+    const last = [...this.used.values()].slice(-3);
+    if (!last.length) return WRITE_SPACE;
+    return Math.round(Math.min(1500, Math.max(300, Math.max(...last) * 1.2 + 120)));
   }
 
   /** The moves made since the last call, for the browser to repeat (before any resized frame or new content). */
@@ -179,7 +233,7 @@ export class FrameLayout {
   private fit(f: Frame): void {
     const contentBottom = f.rowH ? f.cy + f.rowH + PAD : f.cy;
     f.w = Math.max(f.w, MIN_W[f.kind], f.right + PAD);
-    f.h = Math.max(f.h, MIN_H, contentBottom + writeRoom(f.kind));
+    f.h = Math.max(f.h, MIN_H, contentBottom + writeRoom(f));
     // a row is a frame and whatever sits beside it (a task and its feedback)
     const rowBottom = Math.max(...this.frames.filter((o) => o.y === f.y).map((o) => o.y + o.h), f.y + f.h);
     const below = this.frames.filter((o) => o.y > f.y);

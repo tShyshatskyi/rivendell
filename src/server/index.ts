@@ -976,6 +976,8 @@ export async function startServer(
           if (ws !== holder) return; // only the screen that edits the board
           hub.sync(m);
           wsSend(desk, { t: "mirror", elements: m.elements, files: m.files });
+          // writing near the bottom of a task grows it (and moves what is below), so the student never runs out of room
+          if (hub.studentWork()) hub.apply(withLayout(hub, [])).catch(() => {});
           return;
         }
         if ((m.t === "board_ack" || m.t === "snapshot") && ws !== holder) return;
