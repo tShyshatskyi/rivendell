@@ -141,9 +141,10 @@ Then:
 
 3. Open <http://127.0.0.1:4646>. Then follow the [step-by-step guide](#step-by-step-guide).
 
-**On Windows** you can skip the terminal after the first `npm install`: double-click **`Rivendell.cmd`** (or a desktop
-shortcut to it). It builds, starts Rivendell and opens the browser, or just opens it if Rivendell is already running.
-Close its window to stop.
+**On Windows** you can skip the terminal: double-click **`Rivendell.cmd`**. It installs what is missing, builds,
+starts Rivendell and opens the browser, or just opens it if Rivendell is already running. Close its window to stop.
+The first time, it also puts a **Rivendell** shortcut with the app's icon on your desktop and in the Start menu, so
+from then on you start it from there. (Deleted it? Run `scripts\make-shortcuts.ps1` to get it back.)
 
 ## Step-by-step guide
 

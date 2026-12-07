@@ -19,6 +19,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem once per install: "Rivendell" shortcuts with the icon on the desktop and in the Start menu
+if not exist .shortcuts-made (
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-shortcuts.ps1 && echo made>.shortcuts-made
+)
+
 if not exist node_modules (
   echo First start: installing dependencies, this takes a minute...
   call npm install || goto failed
