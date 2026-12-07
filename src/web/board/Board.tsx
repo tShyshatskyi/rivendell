@@ -1,6 +1,6 @@
 // The whiteboard: an Excalidraw canvas driven by server ops, and the source of snapshots.
 import { scrollFor, startZoom, type Box, type Insets } from "./camera";
-import { isDrawTool, penTouchAction } from "./penTouch";
+import { isDrawTool, penTouchAction, pinchView, type PinchStart } from "./penTouch";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
@@ -191,9 +191,18 @@ export function Board({
     };
     if (penSeen) notePen();
     const touches = new Set<number>();
+    const at = new Map<number, [number, number]>();
     let pan: { id: number; x: number; y: number; sx: number; sy: number } | null = null;
+    let pinch: PinchStart | null = null;
+    const two = () => {
+      const [a, b] = [...at.values()];
+      return { center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number], dist: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+    };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === "touch") touches.add(e.pointerId);
+      if (e.pointerType === "touch") {
+        touches.add(e.pointerId);
+        at.set(e.pointerId, [e.clientX, e.clientY]);
+      }
       const tool = api.getAppState().activeTool.type;
       if (isDrawTool(tool)) lastDrawTool = tool;
       const act = penTouchAction(e.pointerType, tool, lastDrawTool, penSeen, touches.size);
@@ -207,7 +216,15 @@ export function Board({
       } else if (act.kind === "pan") {
         const st = api.getAppState();
         pan = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: st.scrollX, sy: st.scrollY };
-      } else pan = null; // a second finger: Excalidraw's pinch
+      } else {
+        pan = null;
+        // a second finger: zoom. Excalidraw's own pinch ignores fingers in pen mode, so pinch here
+        const st = api.getAppState();
+        if (e.pointerType === "touch" && touches.size === 2 && at.size === 2 && st.penMode && isDrawTool(tool)) {
+          pinch = { zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY, ...two() };
+          e.stopPropagation(); // Excalidraw would run its own pinch on stale finger positions and undo this one
+        }
+      }
     };
     const move = (e: PointerEvent) => {
       // a pen hovering over the board: be ready to write before it touches
@@ -216,12 +233,22 @@ export function Board({
         api.setActiveTool({ type: lastDrawTool as never });
         return;
       }
+      if (e.pointerType === "touch" && at.has(e.pointerId)) at.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch && at.size === 2) {
+        const st = api.getAppState();
+        const v = pinchView(pinch, two(), { left: st.offsetLeft, top: st.offsetTop });
+        api.updateScene({ appState: { zoom: { value: v.zoom }, scrollX: v.scrollX, scrollY: v.scrollY } as never, captureUpdate: CaptureUpdateAction.NEVER });
+        e.stopPropagation();
+        return;
+      }
       if (!pan || e.pointerId !== pan.id || touches.size !== 1) return;
       const z = api.getAppState().zoom.value;
       api.updateScene({ appState: { scrollX: pan.sx + (e.clientX - pan.x) / z, scrollY: pan.sy + (e.clientY - pan.y) / z } as never, captureUpdate: CaptureUpdateAction.NEVER });
     };
     const up = (e: PointerEvent) => {
       touches.delete(e.pointerId);
+      at.delete(e.pointerId);
+      if (at.size < 2) pinch = null;
       if (pan?.id === e.pointerId) pan = null;
     };
     root.addEventListener("pointerdown", down, true);
