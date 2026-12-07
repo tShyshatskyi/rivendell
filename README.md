@@ -63,7 +63,8 @@ answered with a click.
 <td valign="top">
 
 **Plans the session**<br>
-Pick topics and a length (20–90 min); the tutor makes a plan, ticks items off, and re-plans when you fall behind.
+Pick topics and how deep to go (no time limit); the tutor makes a plan, ticks items off, re-plans when needed, and
+writes the lesson's summary for you at the end.
 Multi-part tasks show their parts on a task card, with the current one marked.
 
 </td>
@@ -79,8 +80,9 @@ topic list and keeps it up to date when new material appears. Answer keys are us
 <td valign="top">
 
 **Remembers**<br>
-Every lesson is saved with its board and conversation. Look back at any practice, or **Continue** it later from
-where you stopped. Home shows your streak, minutes this week and how your checks are going.
+Every lesson is saved with its board, conversation and the tutor's summary. Look back at any practice, or
+**Continue** it later from where you stopped. Each course shows how much of it is done, topic by topic, and its Ent
+grows with it.
 
 </td>
 </tr>
@@ -108,7 +110,7 @@ the PC with everything you wrote.
 
 The tutor has a face: the **Lorekeeper**, an old Ent who lives above the chat. It listens while you work, strokes its
 beard while the tutor thinks, cheers when you get it right, and dozes off when you go quiet. Leave for a couple of days
-and you'll find it asleep. Each course has its own Ent, and it is meant to grow with your mastery of the course.
+and you'll find it asleep. Each course has its own Ent, and it grows as you learn the course's topics.
 
 <table align="center">
 <tr>
@@ -231,24 +233,30 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
   the board to make the chat wider.
 - **The board:** the tutor builds frames on it, top to bottom: *explain* frames (graphs, formulas, diagrams) and
   *task* frames for you to solve.
-- **The task** stands at the top of its frame on the board, where you write the answer. The task card above the chat
-  shows its title and parts, with ▶ on the one you're on and ✓ on the ones done.
+- **The board has columns.** The tutor's frames are on the right. Each task comes with a **Your work** frame on its
+  left: that is where you write. The tutor's feedback on your work goes further left. So the tutor adding to its
+  frame never runs into your writing or moves it.
+- **The task** stands at the top of its frame on the board, with its parts listed once under it. The task card above
+  the chat shows its title and parts, with ▶ on the one you're on and ✓ on the ones done.
 - **Explanations come in steps,** like a teacher at the board: the tutor draws one part, tells you what to look at,
   and waits. Press **Next** to go on, or ask. The board keeps every step, so you can look back.
 - **The board stays where you put it.** The tutor scrolls to what it adds but never changes your zoom. New frames go
-  below everything, your own writing included, and a task frame grows when you write near its bottom.
+  below everything, your own writing included, and your work frame grows when you write near its bottom.
 - **Write on the board** with Excalidraw's tools: the pen (✏, or just start writing with a stylus), text, shapes,
-  the eraser. Write your working inside the task frame.
+  the eraser. Write your working in the task's **Your work** frame.
 - **Pen and fingers** on a touch screen: the stylus always writes (even with the ✋ tool picked), one finger moves the
   board, two fingers zoom.
-- **🖍 Marker** (bottom right) turns the pen into a wide, see-through highlighter; press it again for the pen.
+- **Pen styles:** tap the pencil in the toolbar again to open its menu under it: colours, three widths and **🖍 Marker**
+  (a wide, see-through highlighter). Your choice is remembered.
 - **The tutor's drawings are safe.** Undo and the eraser never touch them. To move or delete one on purpose, click it
   with the selection tool.
 - **Ask anything** in the chat, in English or Ukrainian. **A− / A+** above the chat makes the tutor's text smaller or
   bigger.
-- **Quick questions:** the tutor sometimes asks a multiple-choice question on the card. Click your answer.
+- **Quick checks are choices:** the tutor never makes you type the answer to a quick question. It shows options on
+  the card; tap one.
 - **While you wait** for the tutor, a flashcard from your lessons appears: **Show answer**, then **Didn't know**,
-  **Hard** or **Knew it**. Right after Check it asks first where you think your mistake is.
+  **Hard** or **Knew it**. Some cards are quick checks with options: tap one and see right or wrong, with why. A card
+  stays until you answer or close it, even when the tutor replies.
 
 ### 5. Checking your work
 
@@ -256,8 +264,8 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
 2. Pick how sure you are (*Guessing*, *Unsure*, *Fairly sure* or *Certain*): it helps the tutor and your statistics.
 3. The tutor reads your handwriting and answers with a verdict: **✓ correct**, **◐ partly correct** or **✗ not yet**.
    Like a teacher with a red pen, it marks your writing itself: it circles or strikes the wrong step, underlines what
-   to look at again and ticks what is right, numbering the mistakes. The marks are thin and see-through, and each
-   label sits beside your line, not on it. Beside your work it notes each mistake, a hint, and **Revise: …**, what to
+   to look at again and ticks what is right, numbering the mistakes. The marks land on your actual strokes, are thin
+   and see-through, and each label sits beside your line, not on it. Beside your work it notes each mistake, a hint, and **Revise: …**, what to
    go over again. It also ticks the part off on the task card.
 4. When the task has a numeric answer, a box for it appears above the buttons (*final answer (optional)*). Type the
    number there: it is compared at once, before the full review arrives.
@@ -266,8 +274,7 @@ You can check more than tasks:
 
 - **Check with no task open**, or after writing somewhere else (say, answers under the tutor's questions), checks
   whatever you wrote on the board since the last check.
-- **✎ My space** opens an empty frame of your own, left of the frame you're on (the tutor's feedback goes on the
-  right). Explain your reasoning or try your own example, then press **Check**. Pressed again, it takes you back to
+- **✎ My space** opens an empty frame of your own, left of the frame you're on (on a task, it is its work frame). Explain your reasoning or try your own example, then press **Check**. Pressed again, it takes you back to
   the same space.
 - **Answer** next to Send marks a chat message as your answer. The tutor checks it like work on the board.
 
@@ -290,14 +297,26 @@ In the top bar:
 | **⇢** | Continue this lesson on your other computer (step 13). |
 | **⚙** | Settings (step 11). |
 
-### 7. Planned sessions
+### 7. How deep, planned sessions and the wrap-up
+
+There is **no time limit**. Before each lesson you choose **how deep** to go (on the course page, or next to the topic
+box in the top bar):
+
+| Depth | What the tutor does |
+|---|---|
+| **Overview** | the main ideas and how they connect, one short practice each; it says what an overview leaves out |
+| **Standard** | everything the course expects on the topic, from a worked example to a problem you solve alone |
+| **Deep** | every detail in the materials, harder problems and edge cases, until it's solid |
+
+The tutor takes as long as that depth needs and never quietly skips a part: if something is left out, it says so.
 
 1. On a course page press **Plan a session**.
-2. Tick the topics for this session, and untick what you already know.
-3. Choose the length: 20, 30, 45, 60 or 90 min. Press **Start session**.
-4. The tutor makes a plan (warm-up, explanations, practice, wrap-up). It shows above the chat as
-   **Plan · 2 of 5 done · 12/45 min**. Items are ticked off as you go. If you fall behind, the tutor shortens or
-   reorders the rest.
+2. Tick the topics for this session, and untick what you already know. Press **Start session**.
+3. The tutor makes a plan (warm-up, explanations, practice, wrap-up). It shows above the chat; items are ticked off
+   as you go, and the tutor rebuilds the plan if it turns out wrong for you.
+4. **The wrap-up** is short for you: 2–3 quick questions with options. The tutor writes the lesson's summary itself:
+   the ideas, the formulas, the graph to remember, a worked example, how far each topic got and your weak spots. You
+   find it on the lesson's page (step 9).
 
 ### 8. Slides on the board
 
@@ -313,7 +332,8 @@ In a lesson of a course with materials:
 Every lesson is saved by itself: the board, the conversation and the plan.
 
 1. Open a course: under **Practice** you find all its lessons, with the date and how your checks went.
-2. **Review** shows the board and the conversation of that lesson.
+2. **Review** shows the board, and beside it the lesson's **Summary** (the tutor's notes, how far each topic got, weak
+   spots, what wasn't covered) and the **Conversation**.
 3. **Continue** (or **Continue this practice** in Review) picks up where you stopped: the same board,
    conversation and plan.
 4. **Start over** (in Review) begins a new lesson on the same topic, on a clean board.
@@ -324,12 +344,15 @@ Every lesson is saved by itself: the board, the conversation and the plan.
 
 - **At the top:** days in a row, lessons and minutes this week, how many checks were correct in the last 30 days, and
   flashcards due.
-- **Course cards:** each shows its Ent, the number of topics and practices, and when you last studied it.
-  **● lesson running** marks the course of the open lesson.
+- **Course cards:** each shows its Ent, the number of topics and practices, when you last studied it, and a bar with
+  how much of the course is done. **● lesson running** marks the course of the open lesson.
+- **A course page** opens with a big Ent next to how far you are: the course's progress, topics started and mastered,
+  practices and checks. Each topic shows its level (**Not started**, **Introduced**, **Practised**, **Mastered**) and
+  its weak spots. The tutor sets the level at the end of each lesson; it only goes up.
 - **The Lorekeeper:** listens while you work, thinks while the tutor thinks, cheers when you get it right, and falls
   asleep if you're away for a few days. Click it to make it smaller or show it again.
-- **Each course's Ent grows** through seven stages as you master the course, from an acorn to an ancient blossoming
-  tree spirit:
+- **Each course's Ent grows** with the course's progress, through seven stages: a new course starts as an acorn, a
+  mastered one is an ancient blossoming tree spirit:
 
   <p><img src="docs/images/ent-stages.png" alt="The seven stages of the Ent, from an acorn to an ancient tree spirit" /></p>
 
@@ -357,10 +380,11 @@ Read and talk on the PC, write with a pen on a tablet (any tablet or 2-in-1 with
 3. On the tablet, open your Rivendell address with `?board` at the end (e.g. `https://your-pc.tail1234.ts.net/?board`),
    or choose **Use it as the board only** in its Settings.
 4. Now:
-   - **the tablet** is the board, with **Check / Hint / My space / Next** at the side. On the other side the tutor
-     steps in when it has something to say: a panel with its whole message, the task and the flashcards. It moves
-     the board aside, goes away when you start writing with the pen, and comes back from the **Tutor** tab (lit up
-     when there is something new). So you can do the whole lesson on the tablet. **⛶** next to ⚙ puts the board on
+   - **the tablet** is the board. On one side the tutor steps in when it has something to say: a panel with its
+     message, the task and the flashcards, with **Check / Hint / My space / Next** at its foot. **‹ ›** go back
+     through everything the tutor said, so nothing is skipped before you read it, and **Ask** sends a question from
+     the tablet. The panel moves the board aside, goes away when you start writing with the pen, and comes back from
+     the **Tutor** tab (lit up when there is something new). So you can do the whole lesson on the tablet. **⛶** next to ⚙ puts the board on
      the whole screen;
    - **the PC** shows the chat, the plan, the task card and a live copy of the board.
 5. Close the page on the tablet, and the board comes back to the PC with everything you wrote. If the tablet's
