@@ -1,4 +1,5 @@
 // Chat with the tutor plus the lesson controls.
+import { TextSizeControl } from "../textSize";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentStatus, ChatEvent, LessonAction } from "../../shared/protocol";
 
@@ -127,6 +128,9 @@ export function Chat(props: {
   return (
     <div className="chat">
       {props.header}
+      <div className="chat-tools">
+        <TextSizeControl />
+      </div>
       <div className="chat-list" ref={listRef}>
         {props.items.length === 0 && (
           <div className="chat-empty">

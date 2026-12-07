@@ -16,6 +16,8 @@ export type BoardHandle = {
   snapshot(frameId: string, region?: Region): Promise<{ png: string; bounds: Region }>;
   /** Where the student drew or wrote since `since` (ms); null if nowhere. */
   workRegion(since: number): Region | null;
+  /** Where a frame is on the board, if it is there. */
+  frameBox(frameId: string): Region | null;
   reset(): void;
   /** The desk: take the tablet's board (reset: replace everything). */
   mirror(elements: unknown[], files: Record<string, unknown> | undefined, reset: boolean): void;
@@ -257,6 +259,10 @@ export function Board({
       });
       chain.current = run.catch(() => {});
       return run;
+    },
+    frameBox(frameId) {
+      const f = apiRef.current?.getSceneElements().find((e) => e.id === frameId);
+      return f ? { x: f.x, y: f.y, w: f.width, h: f.height } : null;
     },
     workRegion(since) {
       const a = apiRef.current;

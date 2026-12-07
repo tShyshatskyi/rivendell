@@ -1,5 +1,6 @@
+import { mostlyOutside } from "./board/applyOp";
 import { useEffect, useRef, useState } from "react";
-import type { LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card } from "../shared/protocol";
+import type { LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card, Region } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
@@ -346,10 +347,21 @@ export function App() {
   const doAction = (action: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string) => {
     lastWasCheck.current = action === "check";
     setWait(null);
-    // without a task frame, the tutor looks at what was written on the board since the last check
-    const region = action === "check" && !taskFrame ? (board.current?.workRegion(lastCheckAt.current) ?? undefined) : undefined;
-    if (action === "check") lastCheckAt.current = Date.now();
-    conn.current?.send({ t: "action", action, frameId: taskFrame ?? undefined, confidence, answer, region });
+    // the tutor looks at the task frame, or at what was written on the board since the last check when there is no
+    // task frame or the new writing is mostly elsewhere (answers written under the tutor's questions, say)
+    let frameId = taskFrame ?? undefined;
+    let region: Region | undefined;
+    if (action === "check") {
+      const work = board.current?.workRegion(lastCheckAt.current) ?? null;
+      const box = taskFrame ? board.current?.frameBox(taskFrame) : null;
+      if (!taskFrame) region = work ?? undefined;
+      else if (work && box && mostlyOutside(work, box)) {
+        region = work;
+        frameId = undefined;
+      }
+      lastCheckAt.current = Date.now();
+    }
+    conn.current?.send({ t: "action", action, frameId, confidence, answer, region });
   };
   const switchDevice = (m: DeviceMode) => {
     writeDeviceMode(localStorage, m);

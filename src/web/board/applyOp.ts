@@ -171,3 +171,11 @@ export function mergeMirror<T extends { id: string; version?: number }>(current:
   }
   return [...byId.values()];
 }
+
+type Box = { x: number; y: number; w: number; h: number };
+/** Less than half of the new writing `work` lies inside `frame`: the student wrote it elsewhere. */
+export function mostlyOutside(work: Box, frame: Box): boolean {
+  const ix = Math.max(0, Math.min(work.x + work.w, frame.x + frame.w) - Math.max(work.x, frame.x));
+  const iy = Math.max(0, Math.min(work.y + work.h, frame.y + frame.h) - Math.max(work.y, frame.y));
+  return ix * iy < 0.5 * work.w * work.h;
+}

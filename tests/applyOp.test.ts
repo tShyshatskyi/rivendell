@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyOps, elementsInFrame, mergeMirror, sceneChanges, tutorLockChanges, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
+import { applyOps, elementsInFrame, mergeMirror, mostlyOutside, sceneChanges, tutorLockChanges, type Scene, type ApplyDeps } from "../src/web/board/applyOp";
 
 // Fake converter: copies skeletons into element-like objects.
 const deps: ApplyDeps = {
@@ -203,5 +203,17 @@ describe("a replay on a screen that already shows the board", () => {
     // what the server doesn't have goes, as a deletion newer than what the screen had
     expect(byId("stray")[0].isDeleted).toBe(true);
     expect(Number(byId("stray")[0].version)).toBeGreaterThan(2);
+  });
+});
+
+describe("where the new writing is, for Check", () => {
+  const frame = { x: 0, y: 0, w: 1000, h: 500 };
+  it("inside the task frame (or mostly): the task frame", () => {
+    expect(mostlyOutside({ x: 100, y: 100, w: 300, h: 100 }, frame)).toBe(false);
+    expect(mostlyOutside({ x: 900, y: 100, w: 150, h: 100 }, frame)).toBe(false);
+  });
+  it("mostly elsewhere (under the welcome frame, say): the loose work", () => {
+    expect(mostlyOutside({ x: 0, y: 800, w: 900, h: 300 }, frame)).toBe(true);
+    expect(mostlyOutside({ x: 800, y: 400, w: 400, h: 400 }, frame)).toBe(true);
   });
 });

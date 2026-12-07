@@ -1,4 +1,5 @@
 // Settings: chat side, and using Rivendell from the student's other devices (pairing, device list).
+import { TextSizeControl } from "../textSize";
 import { useEffect, useState } from "react";
 import { TutorModel } from "./TutorModel";
 import { LibraryPlace } from "./LibraryPlace";
@@ -95,6 +96,10 @@ export function Settings(props: {
           <div className="row">
             Chat is on the <b>{props.chatSide}</b>.
             <button onClick={props.onSwitchSide}>Move it to the {props.chatSide === "left" ? "right" : "left"}</button>
+          </div>
+          <div className="row">
+            Text size of the tutor's messages (chat, and the tablet's banner):
+            <TextSizeControl />
           </div>
           <div className="row">
             This device is {props.deviceMode === "board" ? <b>the board only</b> : <b>the whole app</b>}.
