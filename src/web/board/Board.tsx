@@ -1,5 +1,6 @@
 // The whiteboard: an Excalidraw canvas driven by server ops, and the source of snapshots.
 import { scrollFor, startZoom, type Box, type Insets } from "./camera";
+import { PEN_COLORS, PenMenu, penAppState, type PenStyle } from "./PenMenu";
 import { isDrawTool, penTouchAction, pinchView, type PinchStart } from "./penTouch";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, CaptureUpdateAction } from "@excalidraw/excalidraw";
@@ -137,63 +138,56 @@ export function Board({
     return true;
   };
   const pendingBeforeApi = useRef<(() => void)[]>([]);
-  // Excalidraw keeps its style panel open while the pen is in hand; let the student fold it away
-  const [stylesHidden, setStylesHidden] = useState(() => readPref(localStorage, "rivendell.stylesHidden", ["0", "1"] as const, "0") === "1");
-  /** The highlighter: a wide, see-through pen; the pen's own width and opacity come back when it is put down. */
-  const [marker, setMarker] = useState<{ opacity: number; width: number } | null>(null);
-  const toggleMarker = () => {
+  const boardRef = useRef<HTMLDivElement>(null);
+  /** The tool in hand (Excalidraw's style panel is hidden while it is the pen: the pen menu replaces it). */
+  const [tool, setTool] = useState("");
+  const [penStyle, setPenStyle] = useState<PenStyle>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("rivendell.pen") ?? "null");
+      if (v && typeof v.color === "string" && typeof v.width === "number") return { color: v.color, width: v.width, marker: !!v.marker };
+    } catch {
+      /* the default below */
+    }
+    return { color: PEN_COLORS[0], width: 1, marker: false };
+  });
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const pickPen = (next: PenStyle) => {
+    setPenStyle(next);
+    localStorage.setItem("rivendell.pen", JSON.stringify(next));
     const a = apiRef.current;
     if (!a) return;
-    const st = a.getAppState();
-    if (marker) {
-      a.updateScene({ appState: { currentItemOpacity: marker.opacity, currentItemStrokeWidth: marker.width } as never, captureUpdate: CaptureUpdateAction.NEVER });
-      setMarker(null);
-    } else {
-      setMarker({ opacity: st.currentItemOpacity, width: st.currentItemStrokeWidth });
-      a.updateScene({ appState: { currentItemOpacity: 35, currentItemStrokeWidth: 4 } as never, captureUpdate: CaptureUpdateAction.NEVER });
-    }
+    a.updateScene({ appState: penAppState(next) as never, captureUpdate: CaptureUpdateAction.NEVER });
     a.setActiveTool({ type: "freedraw" });
   };
-  const toggleStyles = () =>
-    setStylesHidden((h) => {
-      writePref(localStorage, "rivendell.stylesHidden", h ? "0" : "1");
-      return !h;
-    });
-  // Where Excalidraw's panel is (it exists only while a tool or selection has styles), so the ✕ can sit on its corner
-  const boardRef = useRef<HTMLDivElement>(null);
-  const [panel, setPanel] = useState<{ x: number; top: number } | "hidden" | null>(null);
+  // the pen's style as saved, once the board is there
+  useEffect(() => {
+    if (api && !readOnly) api.updateScene({ appState: penAppState(penStyle) as never, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
+  // tapping the pencil in the toolbar opens the pen menu under it; writing or tapping it again closes it
   useEffect(() => {
     const root = boardRef.current;
-    if (!root) return;
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      const el = root.querySelector<HTMLElement>(".selected-shape-actions");
-      let next: typeof panel = null;
-      if (el && el.offsetParent === null) next = "hidden";
-      else if (el) {
-        const b = root.getBoundingClientRect();
-        // the section itself has no width; the visible card is the widest box inside it
-        const r = [el, ...el.querySelectorAll<HTMLElement>(".Island, .App-menu__left")]
-          .map((n) => n.getBoundingClientRect())
-          .reduce((a, b) => (b.width > a.width ? b : a));
-        next = { x: Math.round(r.right - b.left), top: Math.round(r.top - b.top) };
-      }
-      setPanel((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    if (!root || readOnly) return;
+    const click = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      // a tap on the tool's icon also clicks its hidden radio input: that click (always exactly one) counts
+      if (t?.getAttribute("data-testid") !== "toolbar-freedraw") return;
+      const btn = t.closest(".ToolIcon");
+      if (!btn) return;
+      const b = btn.getBoundingClientRect();
+      const r = root.getBoundingClientRect();
+      setMenuAt((open) => (open ? null : { x: Math.round(b.left - r.left + b.width / 2), y: Math.round(b.bottom - r.top + 8) }));
     };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
+    const down = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest(".pen-menu, .ToolIcon")) return;
+      setMenuAt(null);
     };
-    const mo = new MutationObserver(schedule);
-    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
-    window.addEventListener("resize", schedule);
-    schedule();
+    root.addEventListener("click", click, true);
+    root.addEventListener("pointerdown", down, true);
     return () => {
-      mo.disconnect();
-      window.removeEventListener("resize", schedule);
-      if (frame) cancelAnimationFrame(frame);
+      root.removeEventListener("click", click, true);
+      root.removeEventListener("pointerdown", down, true);
     };
-  }, [stylesHidden]);
+  }, [readOnly]);
 
   // the pen writes, one finger moves the board, two fingers zoom (see penTouch.ts)
   useEffect(() => {
@@ -396,35 +390,8 @@ export function Board({
   }));
 
   return (
-    <div ref={boardRef} className={stylesHidden ? "board styles-hidden" : "board"}>
-      {panel === "hidden" && (
-        <button type="button" className="styles-toggle" onClick={toggleStyles} title="Show pen colours and thickness">
-          🎨 Styles
-        </button>
-      )}
-      {panel && panel !== "hidden" && (
-        <button
-          type="button"
-          className="styles-close"
-          style={{ left: panel.x, top: panel.top }}
-          onClick={toggleStyles}
-          title="Fold the styles into a button"
-          aria-label="Fold the styles into a button"
-        >
-          ✕
-        </button>
-      )}
-      {!readOnly && (
-        <button
-          type="button"
-          className={`marker-toggle${marker ? " on" : ""}`}
-          onClick={toggleMarker}
-          aria-pressed={!!marker}
-          title={marker ? "Back to the pen" : "Highlighter: a wide, see-through pen"}
-        >
-          🖍 Marker
-        </button>
-      )}
+    <div ref={boardRef} className={tool === "freedraw" ? "board pen-in-hand" : "board"}>
+      {menuAt && <PenMenu at={menuAt} style={penStyle} onPick={pickPen} onClose={() => setMenuAt(null)} />}
       {children}
       <Excalidraw
         excalidrawAPI={(a) => setApi(a)}
@@ -432,6 +399,7 @@ export function Board({
         onChange={(els, state, files) => {
           // the eraser must not take the tutor's drawings; any other tool may pick them on purpose
           if (state.activeTool.type !== lastTool.current && apiRef.current) syncTutorLocks(apiRef.current, state.activeTool.type);
+          if (state.activeTool.type !== tool) setTool(state.activeTool.type);
           onSceneChange?.(els as never, files as unknown as Record<string, unknown>);
         }}
         initialData={{ appState: { viewBackgroundColor: "#fdfcf8", currentItemStrokeWidth: 1, currentItemRoughness: 0 } }}

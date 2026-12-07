@@ -38,6 +38,8 @@ export function TutorPanel(props: {
   /** Flashcards to do while the tutor works, when there are some. */
   wait: ReactNode;
   onOpenChange?(open: boolean): void;
+  /** The lesson buttons, at the bottom of the open panel (on the board's edge when it is closed). */
+  footer?: ReactNode;
 }) {
   const msg = latestTutorMessage(props.items);
   const [open, setOpen] = useState(false);
@@ -108,6 +110,7 @@ export function TutorPanel(props: {
         {msg ? <div className="tutor-panel-words"><Rich text={msg.text} /></div> : props.busy ? null : <p className="tutor-panel-quiet">Nothing new from the tutor.</p>}
         {props.wait}
       </div>
+      {props.footer}
     </aside>
   );
 }

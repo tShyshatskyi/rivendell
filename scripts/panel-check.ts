@@ -43,5 +43,22 @@ await tutor.callTool({ name: "ask_choice", arguments: { question: "If demand is 
 await pad.waitForTimeout(800);
 console.log("choice: tab marked", await pad.locator(".tutor-tab.unread").count());
 await pad.screenshot({ path: path.join(out, "panel-closed.png") });
+// both on one side: the tab and the lesson buttons
+const box = async (sel: string) => (await pad.locator(sel).first().boundingBox())!;
+const tab = await box(".tutor-tab");
+const rail = await box(".board-rail");
+console.log("tab x", Math.round(tab.x), "| buttons x", Math.round(rail.x), Math.abs(tab.x + tab.width - (rail.x + rail.width)) < 40 ? "OK same side" : "FAIL different sides");
+// the pen menu drops from the pencil
+await pad.click('.ToolIcon:has([data-testid="toolbar-freedraw"])');
+await pad.waitForTimeout(300);
+console.log("pen menu:", await pad.locator(".pen-menu").count(), "| Excalidraw style panel visible:", await pad.locator(".selected-shape-actions:visible").count());
+await pad.click(".pen-menu .pen-marker");
+const st = await pad.evaluate(`(() => { const s = window.__rivendellBoard.getAppState(); return s.currentItemOpacity + "/" + s.currentItemStrokeWidth; })()`);
+console.log("marker picked: opacity/width", st);
+await pad.screenshot({ path: path.join(out, "pen-menu.png") });
+await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 500, y: 600, button: "left", buttons: 1, clickCount: 1, pointerType: "pen", force: 0.5 });
+await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 500, y: 600, button: "left", buttons: 0, clickCount: 1, pointerType: "pen" });
+await pad.waitForTimeout(200);
+console.log("after writing: pen menu", await pad.locator(".pen-menu").count());
 await browser.close();
 await srv.close();

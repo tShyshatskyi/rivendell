@@ -515,15 +515,16 @@ export function App() {
             role === "board"
               ? {
                   // the lesson buttons on one side, the tutor's panel (when open) on the other
-                  left: railSide === "left" ? 200 : panelOpen ? PANEL_W + 30 : 70,
-                  right: railSide === "right" ? 200 : panelOpen ? PANEL_W + 30 : 20,
+                  // the lesson buttons and the tutor's panel share one side; the other is free for writing
+                  left: railSide === "left" ? (panelOpen ? PANEL_W + 30 : 200) : 70,
+                  right: railSide === "right" ? (panelOpen ? PANEL_W + 30 : 200) : 20,
                   top: 100,
                   bottom: 110,
                 }
               : { left: 240, top: 90, right: 20, bottom: 70 } // the pen style panel opens on the left
           }
         >
-          {role === "board" && (
+          {role === "board" && !panelOpen && (
             <BoardRail
               side={railSide}
               onSwitchSide={switchRail}
@@ -555,7 +556,7 @@ export function App() {
           {role === "desk" && <div className="desk-note">✎ You write on the tablet · this is a live copy</div>}
           {role === "board" && (
             <TutorPanel
-              side={railSide === "left" ? "right" : "left"}
+              side={railSide}
               items={items}
               busy={status === "busy"}
               mood={mood}
@@ -564,6 +565,17 @@ export function App() {
               onPick={(index) => conn.current?.send({ t: "choice", index })}
               wait={waitNode}
               onOpenChange={setPanelOpen}
+              footer={
+                <BoardRail
+                  side={railSide}
+                  inline
+                  onSwitchSide={switchRail}
+                  busy={status === "busy"}
+                  inLesson={!!lessonInfo}
+                  onAction={(a, c) => doAction(a, c)}
+                  onMySpace={() => conn.current?.send({ t: "my_space" })}
+                />
+              }
             />
           )}
           {role !== "board" && lessonInfo && !slidesOpen && (

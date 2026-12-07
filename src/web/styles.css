@@ -153,21 +153,20 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .ok-text { color: #1e6b34; font-size: 14px; font-weight: 600; }
 
 /* fold away Excalidraw's style panel (it stays open while the pen is in hand) */
-.board.styles-hidden .excalidraw .selected-shape-actions { display: none; }
-.styles-toggle {
-  position: absolute; z-index: 5; top: 76px; left: 16px; height: 36px; padding: 0 12px;
-  border: 1px solid var(--line, #d9d4c7); border-radius: 8px; background: #fff; color: #333; font-size: 13px; cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+/* the pen menu replaces Excalidraw's style panel while the pen is in hand */
+.board.pen-in-hand .excalidraw .selected-shape-actions { display: none; }
+.pen-menu {
+  position: absolute; z-index: 9; transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
 }
-.styles-toggle:hover { background: #f3f1ea; }
-.marker-toggle {
-  position: absolute; z-index: 5; right: 16px; bottom: 70px; height: 36px; padding: 0 12px;
-  border: 1px solid var(--line, #d9d4c7); border-radius: 8px; background: #fff; color: #333; font-size: 13px; cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-.marker-toggle:hover { background: #f3f1ea; }
-.role-board .marker-toggle { bottom: 132px; }
-.marker-toggle.on { background: #fff3bf; border-color: #f08c00; color: #7a4a00; }
+.pen-menu-row { display: flex; gap: 8px; align-items: center; }
+.pen-swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); touch-action: manipulation; }
+.pen-swatch.on { box-shadow: 0 0 0 3px var(--forest-2); }
+.pen-width { width: 48px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; touch-action: manipulation; }
+.pen-width span { display: block; width: 26px; border-radius: 4px; background: #1e1e1e; }
+.pen-width.on { border-color: var(--forest-2); background: #eef4ec; }
+.pen-marker { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 14px; touch-action: manipulation; }
+.pen-marker.on { background: #fff3bf; border-color: #f08c00; color: #7a4a00; }
 
 /* the border between chat and board: drag to resize */
 .chat-resizer {
@@ -192,12 +191,6 @@ button.ghost { background: transparent; border-color: transparent; color: inheri
 .view-pill button:hover { background: rgba(255, 255, 255, 0.15); }
 @media (hover: none) { .view-pill { opacity: 0.8; } }
 
-/* the ✕ on the corner of Excalidraw's style panel: folds it into the Styles button */
-.styles-close {
-  position: absolute; z-index: 5; transform: translate(calc(-100% - 6px), 6px); width: 26px; height: 26px; padding: 0;
-  border: 0; border-radius: 6px; background: transparent; color: #666; font-size: 14px; line-height: 26px; cursor: pointer;
-}
-.styles-close:hover { background: #ecebe6; color: #222; }
 
 .side-switch.labelled { width: auto; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 
@@ -372,7 +365,12 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
   border: 1px solid var(--line); background: rgba(253, 252, 248, 0.94); font-size: 20px; touch-action: manipulation;
 }
 /* on the left, keep clear of the pen styles panel at the top */
-.board-rail.left { top: auto; bottom: 124px; transform: none; }
+.board-rail.inline {
+  position: static; transform: none; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: #f6f3ea;
+}
+.board-rail.inline button { flex: 1 1 calc(50% - 8px); min-width: 0; }
+.board-rail.inline .rail-side { flex: 0 0 48px; }
 .board-rail .rail-side { min-height: 36px; font-size: 14px; }
 .desk-note {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; pointer-events: none;

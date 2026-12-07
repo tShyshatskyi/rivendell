@@ -11,6 +11,8 @@ const CONFIDENCE = [
 
 export function BoardRail(props: {
   side: "left" | "right";
+  /** Inside the tutor's panel (its footer) rather than floating on the board's edge. */
+  inline?: boolean;
   onSwitchSide(): void;
   busy: boolean;
   inLesson: boolean;
@@ -21,7 +23,7 @@ export function BoardRail(props: {
 
   return (
     <>
-      <nav className={`board-rail ${props.side}`} aria-label="Lesson">
+      <nav className={`board-rail ${props.side}${props.inline ? " inline" : ""}`} aria-label="Lesson">
         {asking ? (
           <>
             <span className="rail-ask">How sure?</span>
