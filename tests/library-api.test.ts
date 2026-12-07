@@ -145,7 +145,7 @@ describe("the session plan over the tutor's MCP", () => {
     const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
     const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
     const t = await tab();
-    t.ws.send(JSON.stringify({ t: "start", topic: "IS-LM, AD-AS", courseSlug: "macroeconomics-i", session: { topics: ["IS-LM", "AD-AS"], minutes: 45 } }));
+    t.ws.send(JSON.stringify({ t: "start", topic: "IS-LM, AD-AS", courseSlug: "macroeconomics-i", session: { topics: ["IS-LM", "AD-AS"], depth: "standard" } }));
     const lesson = (await t.waitFor("lesson", "IS-LM, AD-AS")) as unknown as { sessionId: string };
 
     const client = new Client({ name: "t", version: "0" });

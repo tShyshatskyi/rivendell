@@ -51,7 +51,14 @@ export type PlanKind = "warmup" | "explain" | "practice" | "review" | "wrapup";
 export type PlanItem = { title: string; minutes: number; kind: PlanKind; done: boolean };
 export type LessonPlan = { minutes: number; items: PlanItem[]; started: string; revised: number };
 /** What the student chose when planning a session on the course page. */
-export type SessionRequest = { topics: string[]; minutes: number };
+/** How far to take a lesson: there is no time limit, the student picks the depth before each start. */
+export type Depth = "overview" | "standard" | "deep";
+export const DEPTHS: { id: Depth; label: string; hint: string }[] = [
+  { id: "overview", label: "Overview", hint: "the main ideas and how they connect" },
+  { id: "standard", label: "Standard", hint: "everything the course expects" },
+  { id: "deep", label: "Deep", hint: "every detail, harder problems, until it's solid" },
+];
+export type SessionRequest = { topics: string[]; depth: Depth };
 
 export type ServerMsg =
   | { t: "board"; reqId: string; ops: BoardOp[] }
@@ -97,7 +104,7 @@ export type ClientMsg =
   /** From the screen that edits the board: elements that changed. after: the last tutor batch they include. */
   | { t: "sync"; elements: unknown[]; files?: Record<string, unknown>; after?: string }
   /** course: a KSE materials course by name; courseSlug: a library course (Home). */
-  | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest }
+  | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest; depth?: Depth }
   /** Continue a saved practice where it stopped. */
   | { t: "resume"; course: string; sessionId: string }
   | { t: "hand_over" }

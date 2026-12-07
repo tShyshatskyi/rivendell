@@ -108,12 +108,14 @@ describe("buildActionPrompt", () => {
     expect(startPrompt("IS-LM", "ECON202 Macro")).toContain("materials_list");
     expect(startPrompt("IS-LM")).not.toContain("materials_list");
   });
-  it("start prompt asks for a plan: for the chosen session, or 30 minutes by default", () => {
-    const planned = startPrompt("IS-LM, Phillips curve", undefined, { topics: ["IS-LM", "Phillips curve"], minutes: 45 });
-    expect(planned).toContain("45 minutes");
+  it("start prompt asks for a plan at the chosen depth, with no time limit", () => {
+    const planned = startPrompt("IS-LM, Phillips curve", undefined, { topics: ["IS-LM", "Phillips curve"], depth: "deep" });
+    expect(planned).toContain("Depth: deep");
+    expect(planned).toContain("no time limit");
     expect(planned).toContain("1. IS-LM");
     expect(planned).toContain("plan_set");
-    expect(startPrompt("Elasticity")).toContain("30 minutes");
+    expect(startPrompt("Elasticity")).toContain("Depth: standard");
+    expect(startPrompt("Elasticity", undefined, undefined, [], "overview")).toContain("Depth: overview");
   });
   it("start prompt points the tutor at each topic's materials when the course check found them", () => {
     const p = startPrompt("IS curve", "Macro KSE", undefined, [{ topic: "IS curve", sources: ["03 Week 1/Lecture 3.pdf", "Seminar 3.pdf"] }]);

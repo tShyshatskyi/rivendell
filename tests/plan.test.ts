@@ -58,10 +58,10 @@ describe("the session plan", () => {
   });
 
   it("accepts only sensible session requests from the page", () => {
-    expect(sessionRequestOk({ topics: ["IS-LM"], minutes: 45 })).toBe(true);
-    expect(sessionRequestOk({ topics: [], minutes: 45 })).toBe(false);
-    expect(sessionRequestOk({ topics: ["a"], minutes: 2 })).toBe(false);
-    expect(sessionRequestOk({ topics: ["a"], minutes: 600 })).toBe(false);
-    expect(sessionRequestOk({ topics: Array(30).fill("a"), minutes: 45 })).toBe(false);
+    expect(sessionRequestOk({ topics: ["IS-LM"], depth: "deep" })).toBe(true);
+    expect(sessionRequestOk({ topics: [], depth: "standard" })).toBe(false);
+    expect(sessionRequestOk({ topics: ["a"], depth: "huge" })).toBe(false);
+    expect(sessionRequestOk({ topics: ["a"], minutes: 45 })).toBe(false); // the old length: there is no time limit now
+    expect(sessionRequestOk({ topics: Array(30).fill("a"), depth: "standard" })).toBe(false);
   });
 });

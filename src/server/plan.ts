@@ -1,6 +1,6 @@
 // The session plan: the tutor sets it at the start of a lesson (plan_set), ticks items off (plan_done)
 // and rebuilds it when the lesson runs slower or faster. The browser shows it above the chat.
-import type { LessonPlan, PlanKind, SessionRequest } from "../shared/protocol";
+import type { Depth, LessonPlan, PlanKind, SessionRequest } from "../shared/protocol";
 
 export const PLAN_KINDS: PlanKind[] = ["warmup", "explain", "practice", "review", "wrapup"];
 type NewItem = { title: string; minutes: number; kind: PlanKind };
@@ -53,6 +53,8 @@ export function planText(plan: LessonPlan, now = new Date()): string {
   return [`Plan (${plan.minutes} min, ${inMin} min in):`, ...lines].join("\n");
 }
 
+export const isDepth = (d: unknown): d is Depth => d === "overview" || d === "standard" || d === "deep";
+
 export function sessionRequestOk(r: unknown): r is SessionRequest {
   const s = r as SessionRequest;
   return (
@@ -61,8 +63,6 @@ export function sessionRequestOk(r: unknown): r is SessionRequest {
     s.topics.length >= 1 &&
     s.topics.length <= 12 &&
     s.topics.every((t) => typeof t === "string" && t.trim().length > 0 && t.length <= 200) &&
-    typeof s.minutes === "number" &&
-    s.minutes >= 10 &&
-    s.minutes <= 240
+    isDepth(s.depth)
   );
 }

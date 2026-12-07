@@ -1,0 +1,52 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { SessionRecorder, addTopic, courseProgress, listLibrary, readCourse, readSession, saveSummary, stageFor, upsertCourse } from "../src/server/courses";
+
+beforeEach(() => {
+  process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rv-prog-"));
+});
+
+describe("how far a course is, and the Ent that grows with it", () => {
+  it("progress is the topics' levels averaged; a topic not started counts 0", () => {
+    expect(courseProgress({ topics: [] })).toBe(0);
+    const t = (level?: "introduced" | "practised" | "mastered") => ({ id: "x", title: "x", created: "", ...(level ? { level } : {}) });
+    expect(courseProgress({ topics: [t("mastered"), t()] })).toBeCloseTo(0.5);
+    expect(courseProgress({ topics: [t("practised"), t("introduced"), t()] })).toBeCloseTo(1 / 3);
+  });
+
+  it("a new course's Ent is an acorn; a mastered one is ancient", () => {
+    expect(stageFor(0)).toBe(1);
+    expect(stageFor(0.5)).toBe(4);
+    expect(stageFor(1)).toBe(7);
+  });
+
+  it("a lesson summary is saved with the session and moves its topics on (never back)", () => {
+    upsertCourse("micro", "Micro");
+    addTopic("micro", "Elasticity");
+    addTopic("micro", "Tax incidence");
+    const rec = new SessionRecorder("micro", "Elasticity");
+    rec.flush();
+    saveSummary("micro", rec.meta.id, { notes: "# Elasticity\n- E = %ΔQ/%ΔP", topics: [{ title: "elasticity", level: "practised", weak: ["midpoint formula"] }], at: "2026-12-08T10:00:00Z" });
+    let c = readCourse("micro")!;
+    const el = c.topics.find((t) => t.title === "Elasticity")!;
+    expect(el.level).toBe("practised");
+    expect(el.weak).toEqual(["midpoint formula"]);
+    expect(readSession("micro", rec.meta.id)!.summary!.notes).toContain("E = %ΔQ/%ΔP");
+    // a later, weaker lesson doesn't undo it
+    saveSummary("micro", rec.meta.id, { notes: "", topics: [{ title: "Elasticity", level: "introduced" }], at: "2026-12-09T10:00:00Z" });
+    c = readCourse("micro")!;
+    expect(c.topics.find((t) => t.title === "Elasticity")!.level).toBe("practised");
+    expect(listLibrary()[0].progress).toBeCloseTo(1 / 3);
+    expect(listLibrary()[0].stage).toBe(3);
+  });
+
+  it("a topic the course doesn't have yet is added", () => {
+    upsertCourse("micro", "Micro");
+    const rec = new SessionRecorder("micro", "x");
+    rec.flush();
+    saveSummary("micro", rec.meta.id, { notes: "", topics: [{ title: "Price ceilings", level: "introduced" }], at: "2026-12-08T10:00:00Z" });
+    expect(readCourse("micro")!.topics.map((t) => t.title)).toContain("Price ceilings");
+  });
+});

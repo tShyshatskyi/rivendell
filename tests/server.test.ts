@@ -214,7 +214,7 @@ describe("server", () => {
     await s2.close();
   });
 
-  it("tells the browser the course's Ent stage and replays it on reconnect", async () => {
+  it("tells the browser the course's Ent stage (an acorn for a new course) and replays it on reconnect", async () => {
     const open = () => {
       const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`);
       const msgs: { t: string; [k: string]: unknown }[] = [];
@@ -225,11 +225,11 @@ describe("server", () => {
     await a.ready;
     a.ws.send(JSON.stringify({ t: "start", topic: "ent stage topic" }));
     await new Promise((r) => setTimeout(r, 100));
-    expect(a.msgs.find((m) => m.t === "ent")).toEqual({ t: "ent", stage: 5, awayDays: 0 });
+    expect(a.msgs.find((m) => m.t === "ent")).toEqual({ t: "ent", stage: 1, awayDays: 0 });
     const b = open();
     await b.ready;
     await new Promise((r) => setTimeout(r, 100));
-    expect(b.msgs.find((m) => m.t === "ent")).toEqual({ t: "ent", stage: 5, awayDays: 0 });
+    expect(b.msgs.find((m) => m.t === "ent")).toEqual({ t: "ent", stage: 1, awayDays: 0 });
     b.ws.close();
   });
 

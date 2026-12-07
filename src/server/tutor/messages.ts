@@ -1,7 +1,7 @@
 // Turns lesson buttons into the tagged messages the tutor prompt defines.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { LessonAction, SessionRequest } from "../../shared/protocol";
+import type { Depth, LessonAction, SessionRequest } from "../../shared/protocol";
 
 export function buildActionPrompt(
   a: LessonAction,
@@ -62,18 +62,29 @@ export function resumePrompt(r: { topic: string; when: string; transcript: strin
   return parts.filter(Boolean).join("\n\n");
 }
 
+/** What each depth asks of the tutor. */
+export const DEPTH_TEXT: Record<Depth, string> = {
+  overview: "Depth: overview. Teach the main ideas and how they connect, with one short practice each; at the end, name what an overview leaves out.",
+  standard: "Depth: standard. Cover everything the course expects on this (follow the syllabus and the materials), from a worked example to a problem I solve alone.",
+  deep: "Depth: deep. Go through every sub-idea in the materials, with harder problems and edge cases, until I solve them without help.",
+};
+
 export function startPrompt(
   topic: string,
   course?: string,
   session?: SessionRequest,
   /** Material paths per topic, found by the course's materials check. */
   topicSources: { topic: string; sources: string[] }[] = [],
+  depth: Depth = session?.depth ?? "standard",
 ): string {
+  const how =
+    `${DEPTH_TEXT[depth]} There is no time limit: take as long as this depth needs. Never quietly simplify or skip a part ` +
+    `of the topic; if something is left out, say so, and record it as not covered in lesson_summary.`;
   const plan = session
-    ? `This is a planned ${session.minutes} minutes session on these topics, in this order:\n` +
+    ? `This session covers these topics, in this order:\n` +
       session.topics.map((t, i) => `${i + 1}. ${t}`).join("\n") +
-      `\nAfter my answers, make the session plan with plan_set for ${session.minutes} minutes (fit the topics in; say so if they don't fit).`
-    : `After my answers, make a short session plan with plan_set for about 30 minutes.`;
+      `\n${how}\nAfter my answers, make the session plan with plan_set (its minutes are rough estimates).`
+    : `${how}\nAfter my answers, make a session plan with plan_set (its minutes are rough estimates).`;
   const base = `Start a lesson on: ${topic}. First ask me 1-2 quick questions about what I already know. ${plan} Then begin.`;
   if (!course) return base;
   return (

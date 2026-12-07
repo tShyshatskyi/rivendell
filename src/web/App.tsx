@@ -1,11 +1,12 @@
 import { mostlyOutside } from "./board/applyOp";
 import { useEffect, useRef, useState } from "react";
-import type { LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card, Region } from "../shared/protocol";
+import type { Depth, LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card, Region } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
 import { WaitCard, type Flashcard } from "./wait/WaitCard";
 import { PANEL_W, TutorPanel } from "./board/TutorPanel";
+import { DepthPicker, saveDepth, savedDepth } from "./library/DepthPicker";
 import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
@@ -46,6 +47,7 @@ export function App() {
   const [status, setStatus] = useState<AgentStatus>("idle");
   const [detail, setDetail] = useState<string | undefined>();
   const [topic, setTopic] = useState("");
+  const [depth, setDepth] = useState<Depth>(savedDepth);
   const [activeTopic, setActiveTopic] = useState<string | undefined>();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
@@ -329,7 +331,7 @@ export function App() {
     if (!topic.trim()) return;
     // a topic typed while a course is open goes into that course
     const courseSlug = view.k === "course" || view.k === "review" ? view.slug : undefined;
-    conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined, courseSlug });
+    conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined, courseSlug, depth });
     setTopic("");
     go({ k: "lesson" });
   };
@@ -345,8 +347,8 @@ export function App() {
     if (lessonInfo?.sessionId !== id) conn.current?.send({ t: "resume", course: slug, sessionId: id });
     go({ k: "lesson" });
   };
-  const startInCourse = (slug: string, t: string, session?: SessionRequest) => {
-    conn.current?.send({ t: "start", topic: t, courseSlug: slug, session });
+  const startInCourse = (slug: string, t: string, session?: SessionRequest, d?: Depth) => {
+    conn.current?.send({ t: "start", topic: t, courseSlug: slug, session, depth: d ?? session?.depth });
     go({ k: "lesson" });
   };
 
@@ -420,6 +422,14 @@ export function App() {
             </select>
           )}
           <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={activeTopic ? `Now: ${activeTopic}` : "What do you want to learn?"} />
+          <DepthPicker
+            compact
+            value={depth}
+            onChange={(d) => {
+              setDepth(d);
+              saveDepth(d);
+            }}
+          />
           <button className="primary" type="submit" disabled={!topic.trim()}>
             Start lesson
           </button>
@@ -618,7 +628,7 @@ export function App() {
                 slug={view.slug}
                 kseCourses={courses.map((c) => c.name)}
                 onBack={() => go({ k: "home" })}
-                onStart={(t) => startInCourse(view.slug, t)}
+                onStart={(t, d) => startInCourse(view.slug, t, undefined, d)}
                 onStartSession={(s) => startInCourse(view.slug, s.topics.join(", "), s)}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
                 onContinue={(id) => continuePractice(view.slug, id)}

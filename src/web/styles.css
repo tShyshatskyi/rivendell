@@ -457,3 +457,11 @@ a.button:hover { background: var(--forest); }
 .settings .field .row { display: flex; gap: 8px; }
 .settings .field input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 button.link-button { background: none; border: 0; padding: 0; color: var(--forest-2); text-decoration: underline; font-size: inherit; cursor: pointer; }
+
+/* ---- how deep a lesson goes (picked before each start) ---- */
+.depth-select { height: 34px; border-radius: 8px; border: 1px solid var(--forest-2); background: #fff; padding: 0 6px; font-size: 13px; }
+.depth-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 12px; }
+.depth-picker-label { font-size: 14px; color: #555; margin-right: 2px; }
+.depth-picker button { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 14px; }
+.depth-picker button.on { background: var(--forest-2); border-color: var(--forest-2); color: #fff; }
+.depth-picker-hint { flex-basis: 100%; font-size: 12.5px; color: #7a7566; }

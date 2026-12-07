@@ -6,11 +6,12 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, ServerMsg, SessionRequest } from "../shared/protocol";
+import type { AgentStatus, BoardOp, ChatEvent, ClientMsg, Depth, ServerMsg, SessionRequest } from "../shared/protocol";
 import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
 import { registerPlanTools } from "./mcp/planTools";
-import { PlanStore, planText, sessionRequestOk } from "./plan";
+import { registerLessonTools } from "./mcp/lessonTools";
+import { isDepth, PlanStore, planText, sessionRequestOk } from "./plan";
 import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
@@ -23,7 +24,7 @@ import { classify, listCourses, listMaterials, materialsRoot, resolveMaterial } 
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
-import { BOARD_LIMIT, SessionRecorder, addTopic, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
+import { BOARD_LIMIT, SessionRecorder, addTopic, courseProgress, stageFor, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
 import { computeStats } from "./stats";
 import { BEAT_MS, Presence, type HandOver } from "./presence";
 import { currentLibrary, moveDeviceFiles, readPlace, useLibrary, writePlace } from "./place";
@@ -208,7 +209,7 @@ export async function startServer(
     if (plan) {
       const used = Math.max(0, Math.round((Date.now() - Date.parse(plan.started)) / 60_000));
       const at = plan.items.findIndex((i) => !i.done);
-      parts.push(`[TIME] ${used} of ${plan.minutes} min used; ${at < 0 ? "all plan items are done" : `on plan item ${at + 1}`}.`);
+      parts.push(`[TIME] ${used} min in; ${at < 0 ? "all plan items are done" : `on plan item ${at + 1}`}.`);
     }
     if (pendingGuess) parts.push(`(My guess before your feedback: ${pendingGuess})`);
     pendingNotes = [];
@@ -302,6 +303,7 @@ export async function startServer(
     send({ t: "plan", plan });
   });
   let lastSession: SessionRequest | undefined;
+  let lastDepth: Depth = "standard";
 
   /** "Check for new materials": a short-lived agent per check, with its own MCP endpoint. */
   const curator = new CuratorJobs((token, slug, materialsDir) => {
@@ -341,7 +343,7 @@ export async function startServer(
     return kseCourse && root ? (listCourses(root).find((c) => c.name === kseCourse)?.dir ?? null) : null;
   };
 
-  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest, resume?: { slug: string; id: string }) {
+  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest, resume?: { slug: string; id: string }, depth: Depth = "standard") {
     // continuing a saved practice: its record, board, chat and plan come back
     const saved = resume ? readSession(resume.slug, resume.id) : null;
     if (resume && !saved) {
@@ -360,6 +362,7 @@ export async function startServer(
       newTopic = saved!.meta.topic;
     }
     lastSession = session;
+    lastDepth = depth;
     planStore.plan = null; // the old lesson keeps its saved plan
     send({ t: "plan", plan: null });
     agent?.stop();
@@ -382,7 +385,9 @@ export async function startServer(
     const title = libCourse?.title ?? courseName ?? "Quick lessons";
     const workspace = ensureCourse(slug, title);
     upsertCourse(slug, title, course?.name);
-    addTopic(slug, newTopic);
+    // a planned session is on topics the course already has: its title (the topics joined) is not a topic of its own
+    if (session) for (const t of session.topics) addTopic(slug, t);
+    else addTopic(slug, newTopic);
     recorder?.flush();
     const onSaveError = (e: unknown) => process.stderr.write(`[library] could not save the lesson: ${e}\n`);
     const rec = (resume && SessionRecorder.resume(resume.slug, resume.id, undefined, onSaveError)) || new SessionRecorder(slug, newTopic, undefined, onSaveError);
@@ -393,7 +398,8 @@ export async function startServer(
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
     send({ t: "reset" });
     const ent = touchEnt(workspace, new Date());
-    entMsg = { t: "ent", stage: ent.state.stage, awayDays: ent.awayDays };
+    // the Ent grows with the course's progress (a new course starts as an acorn)
+    entMsg = { t: "ent", stage: stageFor(courseProgress(readCourse(slug) ?? { topics: [] })), awayDays: ent.awayDays };
     send(entMsg);
     send(lessonMsg);
     beat();
@@ -453,7 +459,7 @@ export async function startServer(
       const topicSources = (libCourse?.topics ?? [])
         .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
         .map((t) => ({ topic: t.title, sources: t.sources! }));
-      await a.send(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources));
+      await a.send(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth));
     } catch {
       /* status + chat error already emitted */
     }
@@ -466,7 +472,7 @@ export async function startServer(
         hub.receive(m);
         return;
       case "start":
-        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined);
+        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined, undefined, isDepth(m.depth) ? m.depth : "standard");
         return;
       case "resume":
         // already running: just show it
@@ -498,7 +504,7 @@ export async function startServer(
         return;
       }
       case "restart":
-        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession);
+        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession, undefined, lastDepth);
         return;
       case "card_next": {
         const c = hub.deck.next();
@@ -890,7 +896,22 @@ export async function startServer(
       res.writeHead(200, { "content-type": "text/plain" }).end("rivendell");
       return;
     }
-    if (u.pathname === "/mcp") return void handleMcp(req, res, hub, (srv) => registerPlanTools(srv, planStore));
+    if (u.pathname === "/mcp")
+      return void handleMcp(req, res, hub, (srv) => {
+        registerPlanTools(srv, planStore);
+        registerLessonTools(
+          srv,
+          () => (recorder ? { slug: recorder.slug, id: recorder.meta.id } : null),
+          (slug) => {
+            // the course moved on: its Ent may have grown
+            const c = readCourse(slug);
+            if (c && entMsg) {
+              entMsg = { ...entMsg, stage: stageFor(courseProgress(c)) };
+              send(entMsg);
+            }
+          },
+        );
+      });
     if (u.pathname.startsWith("/mcp-course/")) {
       const tools = curator.toolsFor(u.pathname.slice("/mcp-course/".length));
       if (!tools) {

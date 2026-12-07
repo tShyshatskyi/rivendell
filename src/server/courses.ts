@@ -12,7 +12,69 @@ import { libraryRoot } from "./library";
 import { writeJsonAtomic } from "./fsjson";
 
 /** A topic; `sources` are material paths (as materials_list gives them) and `note` a line about it, both from the course agent. */
-export type Topic = { id: string; title: string; created: string; note?: string; sources?: string[] };
+export type Topic = {
+  id: string;
+  title: string;
+  created: string;
+  note?: string;
+  sources?: string[];
+  /** How far the student got with it (from the tutor's lesson summaries); none = not started. */
+  level?: TopicLevel;
+  /** What still goes wrong, from the last lesson on it. */
+  weak?: string[];
+  /** When it was last studied. */
+  studied?: string;
+};
+export type TopicLevel = "introduced" | "practised" | "mastered";
+export const TOPIC_LEVELS: TopicLevel[] = ["introduced", "practised", "mastered"];
+const LEVEL_WEIGHT: Record<TopicLevel, number> = { introduced: 1 / 3, practised: 2 / 3, mastered: 1 };
+
+/** How much of the course is done, 0–1: the topics' levels averaged (a topic not started counts 0). */
+export function courseProgress(c: Pick<CourseFile, "topics">): number {
+  if (!c.topics.length) return 0;
+  return c.topics.reduce((sum, t) => sum + (t.level ? LEVEL_WEIGHT[t.level] : 0), 0) / c.topics.length;
+}
+
+/** The Ent's stage (1 acorn … 7 ancient) for the course's progress: it grows as the course is learned. */
+export function stageFor(progress: number): number {
+  return 1 + Math.round(Math.max(0, Math.min(1, progress)) * 6);
+}
+
+/** What the tutor wrote at the end of a lesson: notes, and how far each topic got. */
+export type LessonSummary = {
+  notes: string;
+  topics: { title: string; level: TopicLevel; weak?: string[] }[];
+  notCovered?: string[];
+  at: string;
+};
+
+/**
+ * Save a lesson's summary with its session, and move its topics on: a topic's level only goes up (a weaker lesson
+ * doesn't undo what was learned), its weak spots are the latest. A topic the course doesn't have yet is added.
+ */
+export function saveSummary(slug: string, id: string, summary: LessonSummary): CourseFile | null {
+  const dir = sessionDir(slug, id);
+  const c = readCourse(slug);
+  if (!dir || !c) return null;
+  mkdirSync(dir, { recursive: true });
+  writeJson(path.join(dir, "summary.json"), summary);
+  const topics = [...c.topics];
+  for (const s of summary.topics) {
+    const key = s.title.trim().toLowerCase();
+    let i = topics.findIndex((t) => t.title.toLowerCase() === key);
+    if (i < 0) i = topics.findIndex((t) => t.title.toLowerCase().includes(key) || key.includes(t.title.toLowerCase()));
+    if (i < 0) {
+      topics.push({ id: randomBytes(4).toString("hex"), title: s.title.trim().slice(0, 200), created: summary.at });
+      i = topics.length - 1;
+    }
+    const t = topics[i];
+    const level = !t.level || TOPIC_LEVELS.indexOf(s.level) > TOPIC_LEVELS.indexOf(t.level) ? s.level : t.level;
+    topics[i] = { ...t, level, weak: (s.weak ?? []).map((w) => w.trim()).filter(Boolean).slice(0, 8), studied: summary.at };
+  }
+  const next = { ...c, topics };
+  writeCourse(slug, next);
+  return next;
+}
 export type CourseFile = { title: string; kseCourse?: string; topics: Topic[] };
 export type SessionMeta = {
   id: string;
@@ -40,6 +102,8 @@ export type CourseSummary = {
   sessions: number;
   lastStudied: string | null;
   stage: number;
+  /** How much of the course is done, 0–1. */
+  progress: number;
 };
 
 export const BOARD_LIMIT = 25 * 1024 * 1024;
@@ -233,7 +297,8 @@ export function listLibrary(): CourseSummary[] {
       topics: c.topics.length,
       sessions: sessions.length,
       lastStudied: last,
-      stage: ent.stage,
+      stage: stageFor(courseProgress(c)),
+      progress: courseProgress(c),
     });
   }
   // courses the student placed keep their place; the others (new ones) come first, most recent on top
@@ -253,7 +318,7 @@ export function sessionDir(slug: string, id: string): string | null {
   return path.join(coursesDir(), slug, "sessions", id);
 }
 
-export function readSession(slug: string, id: string): { meta: SessionMeta; chat: ChatEvent[]; board: unknown; plan: LessonPlan | null } | null {
+export function readSession(slug: string, id: string): { meta: SessionMeta; chat: ChatEvent[]; board: unknown; plan: LessonPlan | null; summary: LessonSummary | null } | null {
   const dir = sessionDir(slug, id);
   if (!dir) return null;
   const meta = readJson<SessionMeta>(path.join(dir, "meta.json"));
@@ -263,6 +328,7 @@ export function readSession(slug: string, id: string): { meta: SessionMeta; chat
     chat: readJson<ChatEvent[]>(path.join(dir, "chat.json")) ?? [],
     board: readJson<unknown>(path.join(dir, "board.json")),
     plan: readJson<LessonPlan>(path.join(dir, "plan.json")),
+    summary: readJson<LessonSummary>(path.join(dir, "summary.json")),
   };
 }
 
