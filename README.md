@@ -41,7 +41,8 @@ yourself is the point.
 
 **Teaches visually**<br>
 Exact plots (curves, shifts, shaded areas, equilibrium points), typeset formulas, diagrams, and slides from your
-course, all laid out top to bottom like a notebook, each frame as big as what it holds.
+course, all laid out top to bottom like a notebook, each frame as big as what it holds. Every graph is checked
+before it is drawn: points sit where the curves really cross, and a shifted curve is really shifted.
 
 </td>
 <td width="50%" valign="top">
@@ -230,12 +231,17 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
   the board to make the chat wider.
 - **The board:** the tutor builds frames on it, top to bottom: *explain* frames (graphs, formulas, diagrams) and
   *task* frames for you to solve.
-- **The task card** above the chat shows the current task in large print. Multi-part tasks show their parts, with ▶
-  on the one you're on and ✓ on the ones done.
+- **The task** stands at the top of its frame on the board, where you write the answer. The task card above the chat
+  shows its title and parts, with ▶ on the one you're on and ✓ on the ones done.
+- **Explanations come in steps,** like a teacher at the board: the tutor draws one part, tells you what to look at,
+  and waits. Press **Next** to go on, or ask. The board keeps every step, so you can look back.
+- **The board stays where you put it.** The tutor scrolls to what it adds but never changes your zoom. New frames go
+  below everything, your own writing included, and a task frame grows when you write near its bottom.
 - **Write on the board** with Excalidraw's tools: the pen (✏, or just start writing with a stylus), text, shapes,
   the eraser. Write your working inside the task frame.
 - **Pen and fingers** on a touch screen: the stylus always writes (even with the ✋ tool picked), one finger moves the
   board, two fingers zoom.
+- **🖍 Marker** (bottom right) turns the pen into a wide, see-through highlighter; press it again for the pen.
 - **The tutor's drawings are safe.** Undo and the eraser never touch them. To move or delete one on purpose, click it
   with the selection tool.
 - **Ask anything** in the chat, in English or Ukrainian. **A− / A+** above the chat makes the tutor's text smaller or
@@ -250,8 +256,9 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
 2. Pick how sure you are (*Guessing*, *Unsure*, *Fairly sure* or *Certain*): it helps the tutor and your statistics.
 3. The tutor reads your handwriting and answers with a verdict: **✓ correct**, **◐ partly correct** or **✗ not yet**.
    Like a teacher with a red pen, it marks your writing itself: it circles or strikes the wrong step, underlines what
-   to look at again and ticks what is right, numbering the mistakes. Beside your work it notes each mistake, a hint,
-   and **Revise: …**, what to go over again. It also ticks the part off on the task card.
+   to look at again and ticks what is right, numbering the mistakes. The marks are thin and see-through, and each
+   label sits beside your line, not on it. Beside your work it notes each mistake, a hint, and **Revise: …**, what to
+   go over again. It also ticks the part off on the task card.
 4. When the task has a numeric answer, a box for it appears above the buttons (*final answer (optional)*). Type the
    number there: it is compared at once, before the full review arrives.
 
@@ -350,8 +357,11 @@ Read and talk on the PC, write with a pen on a tablet (any tablet or 2-in-1 with
 3. On the tablet, open your Rivendell address with `?board` at the end (e.g. `https://your-pc.tail1234.ts.net/?board`),
    or choose **Use it as the board only** in its Settings.
 4. Now:
-   - **the tablet** is the board, with **Check / Hint / My space / Next** at the side and the tutor's latest words at
-     the bottom (tap them to read the whole message). **⛶** next to ⚙ puts the board on the whole screen;
+   - **the tablet** is the board, with **Check / Hint / My space / Next** at the side. On the other side the tutor
+     steps in when it has something to say: a panel with its whole message, the task and the flashcards. It moves
+     the board aside, goes away when you start writing with the pen, and comes back from the **Tutor** tab (lit up
+     when there is something new). So you can do the whole lesson on the tablet. **⛶** next to ⚙ puts the board on
+     the whole screen;
    - **the PC** shows the chat, the plan, the task card and a live copy of the board.
 5. Close the page on the tablet, and the board comes back to the PC with everything you wrote. If the tablet's
    connection drops for a moment, it picks up again by itself, with nothing lost.
