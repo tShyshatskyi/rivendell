@@ -23,8 +23,8 @@ export function PlanPanel(props: { plan: LessonPlan; collapsed: boolean; onToggl
         <span className="plan-title">Plan</span>
         <span className="plan-now">{props.collapsed ? (cur ? `${p.current + 1}/${props.plan.items.length} · ${cur.title}` : "all done ✓") : `${p.done} of ${props.plan.items.length} done`}</span>
         {props.live !== false && (
-          <span className={`plan-time${p.behind ? " behind" : ""}`} title={p.behind ? "Running behind the plan; the tutor will adjust it" : undefined}>
-            {p.used}/{props.plan.minutes} min
+          <span className="plan-time" title="Time so far. There is no time limit: the lesson takes as long as the depth you chose needs.">
+            {p.used} min
           </span>
         )}
         <span className="plan-chevron" aria-hidden>

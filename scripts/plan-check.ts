@@ -23,7 +23,7 @@ await page.click(".course-open");
 await page.click("text=Plan a session");
 await page.click(".topic-list li >> nth=1");
 await page.click(".topic-list li >> nth=2");
-await page.selectOption(".plan-session select", "30");
+await page.click(".depth-picker button:has-text(\"Overview\")");
 await page.screenshot({ path: `${out}/p1-planning.png` });
 await page.click("text=Start session");
 log("session started");

@@ -129,7 +129,7 @@ export function CoursePage(props: {
           return (
             <section className="course-hero">
               <div className="course-hero-ent">
-                <EntSprite mood="idle" stage={1 + Math.round(p * 6)} scale={1.1} />
+                <EntSprite mood="idle" stage={1 + Math.round(p * 6)} scale={1.25} />
               </div>
               <div className="course-hero-stats">
                 <div className="course-hero-head">How far you are</div>

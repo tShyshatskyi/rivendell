@@ -6,6 +6,7 @@ import { api, type Practice } from "./api";
 import { durationText, practiceDate } from "./format";
 import { PlanPanel } from "../plan/PlanPanel";
 import { LevelBadge } from "./progress";
+import { Notes } from "./Notes";
 
 export function Review(props: { slug: string; sessionId: string; onBack(): void; onPractiseAgain(topic: string): void; onContinue(): void }) {
   const [p, setP] = useState<Practice | null>(null);
@@ -71,7 +72,7 @@ export function Review(props: { slug: string; sessionId: string; onBack(): void;
                 ) : null}
                 <h3>Notes</h3>
                 <div className="review-notes">
-                  <Rich text={summary.notes} />
+                  <Notes text={summary.notes} />
                 </div>
               </div>
             )}

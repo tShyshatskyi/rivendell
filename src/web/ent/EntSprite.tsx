@@ -29,7 +29,7 @@ export function EntSprite(props: { mood: Mood; stage: number; crop?: "head"; sca
   const scale = props.scale ?? 1;
   return (
     <div className="ent-sprite" style={{ width: c.w * scale, height: c.h * scale }} aria-hidden>
-      <div style={{ width: c.w, height: c.h, overflow: "hidden", transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: "0 0" }}>
+      <div style={{ width: c.w, height: c.h, overflow: "hidden", transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: "0 0" }}>
         <div
           style={{
             width: sprite.w,

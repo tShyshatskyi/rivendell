@@ -482,7 +482,8 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         // a task is seen with its work frame beside it
         const both = L.workOf(f.id) ? L.taskBox(f.id) : null;
         try {
-          const png = both ? await hub.snapshot(f.id, both) : await hub.snapshot(f.id);
+          // nothing written yet in the task or its work frame: the task frame alone still shows what is asked
+          const png = both ? await hub.snapshot(f.id, both).catch((e: Error) => (/Nothing is written/.test(e.message) ? hub.snapshot(f.id) : Promise.reject(e))) : await hub.snapshot(f.id);
           return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
         } catch (e) {
           if (!/not on the board/.test((e as Error).message)) throw e;
