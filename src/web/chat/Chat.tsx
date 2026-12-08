@@ -109,7 +109,6 @@ export function Chat(props: {
   status: AgentStatus;
   hasTask: boolean;
   answerLabel?: string;
-  waitCard?: ReactNode;
   /** Shown above the messages (the Ent). */
   header?: ReactNode;
   /** answer: the student marked the text as their answer, to be checked. */
@@ -195,7 +194,6 @@ export function Chat(props: {
         {busy && <div className="thinking">Tutor is thinking…</div>}
       </div>
 
-      {props.waitCard}
       {props.answerLabel && props.hasTask && (
         <div className="answer-box">
           <label>{props.answerLabel}</label>

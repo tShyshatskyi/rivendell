@@ -542,7 +542,6 @@ export function App() {
           inLesson={!!lessonInfo}
           onMySpace={() => conn.current?.send({ t: "my_space" })}
           onAction={doAction}
-          waitCard={waitNode}
           onStop={() => conn.current?.send({ t: "cancel" })}
           onSwitchAccount={(id) => conn.current?.send({ t: "switch_account", id })}
         />
@@ -562,7 +561,7 @@ export function App() {
                   top: 100,
                   bottom: 110,
                 }
-              : { left: 240, top: 90, right: 20, bottom: 70 } // the pen style panel opens on the left
+              : { left: 240, top: 90, right: waitNode ? 420 : 20, bottom: 70 } // the pen style panel opens on the left; the recall card floats top right
           }
         >
           {role === "board" && !panelOpen && (
@@ -619,6 +618,10 @@ export function App() {
                 />
               }
             />
+          )}
+          {role !== "board" && waitNode && (
+            // the recall card while the tutor works floats on the board, top right, rather than squeezing the chat
+            <div className="board-dock">{waitNode}</div>
           )}
           {role !== "board" && lessonInfo && !slidesOpen && (
             <button type="button" className="slides-open" onClick={() => setSlidesOpen(true)} title="Read the course slides; put a page on the board to write on it">
