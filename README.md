@@ -471,8 +471,9 @@ flowchart LR
   check) and reads it. A numeric final answer is also compared instantly before the full review arrives.
 - **Everything stays on your computer**: lessons, boards and courses live in `~/Rivendell` (or the folder chosen in
   Settings → Library; `RIVENDELL_HOME` overrides it). What leaves it is what Claude Code sends to Claude, as with any Claude Code session, and your library if you put it in Google Drive.
-- While you work on a task, a helper session can prepare the next explanation so **Next** shows it at once. It uses
-  extra Claude usage; turn it off with `RIVENDELL_PREFETCH=0`.
+- While you work on a task, a helper session can prepare the next explanation so **Next** shows it at once. It is a
+  second Claude Code session for every task and about doubles a lesson's Claude usage, so it is off; turn it on with
+  `RIVENDELL_PREFETCH=1`.
 
 ## For developers
 

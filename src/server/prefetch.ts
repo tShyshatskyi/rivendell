@@ -19,8 +19,10 @@ export type Packet = {
 
 export type PrepAgent = { start(): Promise<void>; send(text: string): Promise<void>; stop(): void };
 
+/** Off unless RIVENDELL_PREFETCH=1: the helper is a whole second Claude Code session per task, started from scratch,
+ * so it roughly doubles what a lesson costs from the Claude plan's limits. */
 export function prefetchEnabled(): boolean {
-  return process.env.RIVENDELL_PREFETCH !== "0";
+  return process.env.RIVENDELL_PREFETCH === "1";
 }
 
 /** Move a packet drawn at x=0 to its real place on the student's board. */

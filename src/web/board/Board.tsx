@@ -337,7 +337,9 @@ export function Board({
         files: a.getFiles(),
         appState: { exportBackground: true, viewBackgroundColor: "#ffffff" },
         mimeType: "image/png",
-        maxWidthOrHeight: 1600,
+        // the tutor's look at its own graph only needs the shape (the numbers come as text): a small picture costs a
+        // fraction of the tokens; the student's handwriting keeps full size so it can be read
+        maxWidthOrHeight: frameId === "plot" ? 640 : 1600,
         exportPadding: 16,
       });
       // the board area the image shows: the elements' box and the padding around it

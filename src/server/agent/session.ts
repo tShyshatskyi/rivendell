@@ -32,12 +32,19 @@ export function claudeAgentConfig(): AgentConfig {
     id: "claude",
     command: process.execPath,
     args: [bin],
-    env: { ENABLE_TOOL_SEARCH: "false", ...(exe ? { CLAUDE_CODE_EXECUTABLE: exe } : {}), ...acc.set },
+    // ENABLE_CLAUDEAI_MCP_SERVERS: the student's claude.ai connectors (Notion, Vercel, Gmail…) would add hundreds of tools
+    // to every tutor request – over 600k tokens with a few big ones connected – and the tutor needs none of them
+    env: { ENABLE_TOOL_SEARCH: "false", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ...(exe ? { CLAUDE_CODE_EXECUTABLE: exe } : {}), ...acc.set },
     ...(acc.unset.length ? { unsetEnv: acc.unset } : {}),
   };
 }
 
-const DISALLOWED = ["Bash", "Edit", "Write", "NotebookEdit", "Task", "Agent", "WebFetch"];
+// tools a tutor never uses: each one's description goes with every request the lesson makes
+const DISALLOWED = [
+  "Bash", "Edit", "Write", "NotebookEdit", "Task", "Agent", "WebFetch",
+  "WebSearch", "TodoWrite", "ExitPlanMode", "BashOutput", "KillShell", "KillBash", "SlashCommand", "Skill",
+  "NotebookRead", "ListMcpResourcesTool", "ReadMcpResourceTool",
+];
 
 export type TutorModels = { available: { id: string; name: string; description?: string }[]; current: string | null };
 
@@ -136,7 +143,8 @@ export class AgentSession extends EventEmitter {
             systemPrompt: this.opts.systemPrompt,
             // only the course folder's settings: the student's own Claude Code plugins, hooks and MCP servers would add
             // tens of thousands of tokens to every lesson request (and hit "too many requests" sooner) for nothing
-            claudeCode: { options: { disallowedTools: DISALLOWED, settingSources: ["project", "local"] } },
+            // strictMcpConfig: only the rivendell server given here, no other MCP servers from anywhere
+            claudeCode: { options: { disallowedTools: DISALLOWED, settingSources: ["project", "local"], strictMcpConfig: true } },
           },
         })
         .start();

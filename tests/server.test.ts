@@ -7,6 +7,7 @@ import { startServer } from "../src/server/index";
 
 // keep tests out of the real ~/Rivendell library
 process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rivendell-home-"));
+process.env.RIVENDELL_PREFETCH = "1"; // these tests cover the step-ahead helper, which is off by default
 
 describe("server", () => {
   let srv: Awaited<ReturnType<typeof startServer>>;
