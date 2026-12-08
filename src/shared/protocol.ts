@@ -24,7 +24,8 @@ export type ChatEvent =
   | { kind: "agent_text"; id: string; text: string }
   | { kind: "tool"; id: string; title: string; status: string }
   | { kind: "user"; text: string }
-  | { kind: "error"; text: string }
+  /** limit: Claude refused for the account's limits; switchTo: another signed-in Claude account to continue on. */
+  | { kind: "error"; text: string; limit?: boolean; switchTo?: { id: string; label: string }; /** a note, not a failure */ info?: boolean }
   | { kind: "quick"; verdict: "correct" | "incorrect"; text: string };
 
 export type AgentStatus = "idle" | "starting" | "ready" | "busy" | "error";
@@ -113,6 +114,8 @@ export type ClientMsg =
   | { t: "hand_over" }
   | { t: "restart" }
   | { t: "card_next" }
+  /** Run the tutor on another Claude account (a config folder in the home folder), continuing the lesson. */
+  | { t: "switch_account"; id: string }
   | { t: "card_grade"; id: string; grade: "again" | "hard" | "good" }
   | { t: "guess"; text: string }
   | { t: "cancel" };

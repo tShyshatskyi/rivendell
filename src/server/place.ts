@@ -1,13 +1,14 @@
 // Where this computer keeps things. The library (courses, practices) can live in a synced folder such as Google Drive
 // and be shared by two computers; what belongs to this computer only (paired tablets) stays in ~/.rivendell.
-//   ~/.rivendell/device.json   { library?: string, materials?: string }
+//   ~/.rivendell/device.json   { library?: string, materials?: string, claudeAccount?: string }
 //   ~/.rivendell/devices.json  paired devices (token hashes)
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { writeJsonAtomic } from "./fsjson";
 
-export type Place = { library?: string; materials?: string };
+/** claudeAccount: the Claude Code config folder the tutor runs on (".claude", ".claude-acc2"…). */
+export type Place = { library?: string; materials?: string; claudeAccount?: string };
 
 /** This computer's own folder. Tests (which set RIVENDELL_HOME) keep it next to their library, never in the real home. */
 export function deviceDir(): string {
@@ -24,6 +25,7 @@ export function readPlace(): Place {
     const out: Place = {};
     if (typeof raw.library === "string" && path.isAbsolute(raw.library)) out.library = raw.library;
     if (typeof raw.materials === "string" && path.isAbsolute(raw.materials)) out.materials = raw.materials;
+    if (typeof raw.claudeAccount === "string" && /^\.claude(-[A-Za-z0-9._-]{1,40})?$/.test(raw.claudeAccount)) out.claudeAccount = raw.claudeAccount;
     return out;
   } catch {
     return {};

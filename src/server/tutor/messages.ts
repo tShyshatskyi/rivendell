@@ -44,17 +44,21 @@ export function answerPrompt(text: string): string {
 }
 
 /** The first message when a saved practice continues: what happened, what is on the board, where the plan stands. */
-export function resumePrompt(r: { topic: string; when: string; transcript: string; frames: string[]; plan?: string; course?: string }): string {
+export function resumePrompt(r: { topic: string; when: string; transcript: string; frames: string[]; plan?: string; course?: string; switched?: boolean }): string {
   const parts = [
-    `We are continuing a lesson on: ${r.topic}, which we started on ${r.when} and paused. You are a fresh session: here is what happened.`,
+    r.switched
+      ? `We are in the middle of a lesson on: ${r.topic}. The app has just moved the tutor to another Claude account, so you are a fresh session: here is what happened.`
+      : `We are continuing a lesson on: ${r.topic}, which we started on ${r.when} and paused. You are a fresh session: here is what happened.`,
     r.transcript ? `The end of our conversation:\n${r.transcript}` : "",
     r.frames.length
       ? `The board still shows these frames (top to bottom), with my handwriting in them:\n${r.frames.map((t) => `- ${t}`).join("\n")}\nDo not redraw them; new frames go below.`
       : "",
     r.plan
       ? `The session plan is restored:\n${r.plan}\nRebuild it with plan_set if the rest no longer fits.`
-      : "There is no plan yet: after your first question, make one with plan_set for about 30 minutes.",
-    "Start with one short question that brings back the last idea, then continue with the next unfinished step.",
+      : "There is no plan yet: after your first question, make one with plan_set.",
+    r.switched
+      ? "Carry on exactly where we stopped, without greeting me again: if my last message has no answer yet, answer it; otherwise go on with the next step. Don't repeat what was already said."
+      : "Start with one short question that brings back the last idea, then continue with the next unfinished step.",
     r.course
       ? `This lesson belongs to my course "${r.course}". Its materials are linked: use materials_list and materials_read as before.`
       : "",

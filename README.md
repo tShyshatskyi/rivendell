@@ -362,6 +362,13 @@ Every lesson is saved by itself: the board, the conversation and the plan.
 
 - **Tutor → Model:** which Claude model teaches. Sonnet is quick and plenty for lessons; Opus is slower and uses your
   limits faster, but can help with hard topics. A change applies to the running lesson at once.
+- **Claude account:** which Claude login the tutor runs on, with its plan (Pro, Max…). Every login on this computer
+  is listed: `~/.claude`, and any other you made with `CLAUDE_CONFIG_DIR` (say `~/.claude-acc2`). **Use this one**
+  switches; in a lesson, the tutor first finishes its reply, then a fresh tutor on the other account goes on with the
+  same board, conversation and plan. Usage limits belong to each account: when the tutor's account reaches its limit,
+  the message about it has **Switch to … and continue** (on the tablet too). Rivendell never signs in for you: to add
+  an account, set `CLAUDE_CONFIG_DIR` to a new folder in a terminal, run `claude` and sign in there. The choice is kept
+  for this computer only.
 - **Layout:** the chat side. **This device is the whole app / the board only** (step 12).
 - **Library:** where this computer keeps your library and your course materials (steps 3 and 13).
 - **Other devices:** connect a tablet or laptop, and see or remove the ones you connected (step 12).

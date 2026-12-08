@@ -2,6 +2,7 @@
 import { TextSizeControl } from "../textSize";
 import { useEffect, useState } from "react";
 import { TutorModel } from "./TutorModel";
+import { ClaudeAccount } from "./ClaudeAccount";
 import { LibraryPlace } from "./LibraryPlace";
 import QRCode from "qrcode";
 import type { DeviceMode } from "../device";
@@ -90,6 +91,7 @@ export function Settings(props: {
         </div>
 
         <TutorModel />
+        <ClaudeAccount />
 
         <section>
           <h3>Layout</h3>

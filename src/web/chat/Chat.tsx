@@ -7,7 +7,7 @@ export type ChatItem =
   | { kind: "agent"; id: string; text: string }
   | { kind: "user"; text: string }
   | { kind: "tool"; id: string; title: string; status: string }
-  | { kind: "error"; text: string }
+  | { kind: "error"; text: string; switchTo?: { id: string; label: string }; info?: boolean }
   | { kind: "quick"; verdict: "correct" | "incorrect"; text: string };
 
 /** Fold a stream of chat events into display items (text chunks append, tool updates replace). */
@@ -31,7 +31,7 @@ export function reduceChat(items: ChatItem[], e: ChatEvent): ChatItem[] {
     case "user":
       return [...items, { kind: "user", text: e.text }];
     case "error":
-      return [...items, { kind: "error", text: e.text }];
+      return [...items, { kind: "error", text: e.text, ...(e.switchTo ? { switchTo: e.switchTo } : {}), ...(e.info ? { info: true } : {}) }];
     case "quick":
       return [...items, { kind: "quick", verdict: e.verdict, text: e.text }];
   }
@@ -78,6 +78,25 @@ export function Rich({ text }: { text: string }) {
   );
 }
 
+/** "Switch to … and continue": once pressed, it says so instead of offering it again. */
+export function SwitchAccount(props: { to: { id: string; label: string }; onSwitch(id: string): void }) {
+  const [done, setDone] = useState(false);
+  return done ? (
+    <div className="switch-account done">Switching to {props.to.label}…</div>
+  ) : (
+    <button
+      type="button"
+      className="primary switch-account"
+      onClick={() => {
+        setDone(true);
+        props.onSwitch(props.to.id);
+      }}
+    >
+      Switch to {props.to.label} and continue
+    </button>
+  );
+}
+
 const CONFIDENCE = [
   { n: 1, label: "Guessing" },
   { n: 2, label: "Unsure" },
@@ -101,6 +120,8 @@ export function Chat(props: {
   inLesson?: boolean;
   onAction(a: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string): void;
   onStop(): void;
+  /** Continue the lesson on another Claude account (offered when the account's limit is reached). */
+  onSwitchAccount?(id: string): void;
 }) {
   const [text, setText] = useState("");
   const [asAnswer, setAsAnswer] = useState(false);
@@ -162,8 +183,11 @@ export function Chat(props: {
               {it.text}
             </div>
           ) : (
-            <div key={i} className="msg error">
+            <div key={i} className={it.info ? "msg info" : "msg error"}>
               {it.text}
+              {it.switchTo && props.onSwitchAccount && (
+                <SwitchAccount to={it.switchTo} onSwitch={props.onSwitchAccount} />
+              )}
             </div>
           ),
         )}

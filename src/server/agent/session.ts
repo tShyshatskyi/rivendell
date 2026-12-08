@@ -1,5 +1,5 @@
 // Runs the student's own coding agent (Claude Code via its ACP adapter) as the tutor.
-import { agentErrorText, retryOnRateLimit } from "./errors";
+import { agentErrorText, isRateLimit, retryOnRateLimit } from "./errors";
 import { findClaudeExecutable } from "./claudeExe";
 import { spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -9,15 +9,32 @@ import * as acp from "@agentclientprotocol/sdk";
 import type { AgentStatus, ChatEvent } from "../../shared/protocol";
 import { decidePermission } from "./permissions";
 import { toChatEvents } from "./events";
+import { accountEnv } from "../claudeAccount";
 
-export type AgentConfig = { id: "claude"; command: string; args: string[]; env?: Record<string, string> };
+/** unsetEnv: variables taken out of the inherited environment (e.g. CLAUDE_CONFIG_DIR for the default account). */
+export type AgentConfig = { id: "claude"; command: string; args: string[]; env?: Record<string, string>; unsetEnv?: string[] };
+
+/** The environment Claude Code starts with: Rivendell's own, with the config's variables set and taken out. */
+export function childEnv(base: NodeJS.ProcessEnv, cfg: Pick<AgentConfig, "env" | "unsetEnv">): NodeJS.ProcessEnv {
+  const env = { ...base, ...cfg.env };
+  for (const k of cfg.unsetEnv ?? []) delete env[k];
+  return env;
+}
 
 export function claudeAgentConfig(): AgentConfig {
   const require = createRequire(import.meta.url);
   const bin = require.resolve("@zed-industries/claude-agent-acp/dist/index.js");
   // Tool search defers MCP tools behind an extra round trip; the tutor needs them immediately.
   const exe = findClaudeExecutable();
-  return { id: "claude", command: process.execPath, args: [bin], env: { ENABLE_TOOL_SEARCH: "false", ...(exe ? { CLAUDE_CODE_EXECUTABLE: exe } : {}) } };
+  // on the Claude account chosen in Settings
+  const acc = accountEnv();
+  return {
+    id: "claude",
+    command: process.execPath,
+    args: [bin],
+    env: { ENABLE_TOOL_SEARCH: "false", ...(exe ? { CLAUDE_CODE_EXECUTABLE: exe } : {}), ...acc.set },
+    ...(acc.unset.length ? { unsetEnv: acc.unset } : {}),
+  };
 }
 
 const DISALLOWED = ["Bash", "Edit", "Write", "NotebookEdit", "Task", "Agent", "WebFetch"];
@@ -73,7 +90,7 @@ export class AgentSession extends EventEmitter {
     try {
       const child = spawn(this.cfg.command, this.cfg.args, {
         cwd: this.opts.cwd,
-        env: { ...process.env, ...this.cfg.env },
+        env: childEnv(process.env, this.cfg),
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -196,12 +213,17 @@ export class AgentSession extends EventEmitter {
         },
       );
     } catch (e) {
-      this.chat({ kind: "error", text: agentErrorText(e) });
+      this.chat({ kind: "error", text: agentErrorText(e), ...(isRateLimit(e) ? { limit: true } : {}) });
     } finally {
       this.busy = false;
       if (!this.stopped) this.status("ready");
     }
     void this.pump();
+  }
+
+  /** A turn is running or waiting to run. */
+  get working(): boolean {
+    return this.busy || this.queue.length > 0;
   }
 
   async cancel(): Promise<void> {

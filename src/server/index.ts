@@ -11,6 +11,7 @@ import { BoardHub } from "./hub";
 import { handleMcp } from "./mcp/http";
 import { registerPlanTools } from "./mcp/planTools";
 import { registerLessonTools } from "./mcp/lessonTools";
+import { accountLabel, chooseAccount, currentAccountId, isAccountId, listClaudeAccounts } from "./claudeAccount";
 import { isDepth, PlanStore, planText, sessionRequestOk } from "./plan";
 import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
@@ -433,12 +434,29 @@ export async function startServer(
     }
     lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
     if (opts.startAgent === false) return;
-    const cwd = workspace;
+    const wanted = (session?.topics ?? [newTopic]).map((t) => t.toLowerCase());
+    const topicSources = (libCourse?.topics ?? [])
+      .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
+      .map((t) => ({ topic: t.title, sources: t.sources! }));
+    await launchTutor(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth));
+  }
+
+  /** An error from the tutor; when it is the account's limit, it offers another signed-in Claude account. */
+  function withSwitch(e: ChatEvent): ChatEvent {
+    if (e.kind !== "error" || !e.limit) return e;
+    const cur = currentAccountId();
+    const other = listClaudeAccounts().find((x) => x.signedIn && x.id !== cur);
+    return { kind: "error", text: e.text, ...(other ? { switchTo: { id: other.id, label: accountLabel(other) } } : {}) };
+  }
+
+  /** Start the tutor for the open lesson, on the Claude account chosen in Settings, and send it its first message. */
+  async function launchTutor(first: string) {
+    if (!lesson) return;
     const a = new AgentSession(claudeAgentConfig(), {
-      cwd,
+      cwd: lesson.cwd,
       mcpUrl: `${url}/mcp`,
       systemPrompt: loadSystemPrompt(),
-      additionalDirectories: course ? [course.dir] : [],
+      additionalDirectories: lesson.dirs,
       model: readTutorSettings(libraryRoot()).model,
     });
     agent = a;
@@ -446,7 +464,7 @@ export async function startServer(
     a.on("models", (m: { available: ModelInfo[] }) => {
       if (m.available.length) writeTutorSettings(libraryRoot(), { knownModels: m.available });
     });
-    a.on("chat", (e: ChatEvent) => agent === a && pushChat(e));
+    a.on("chat", (e: ChatEvent) => agent === a && pushChat(withSwitch(e)));
     a.on("status", (s: AgentStatus, d?: string) => {
       if (agent !== a) return;
       setStatus(s, d);
@@ -455,14 +473,52 @@ export async function startServer(
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
-      const wanted = (session?.topics ?? [newTopic]).map((t) => t.toLowerCase());
-      const topicSources = (libCourse?.topics ?? [])
-        .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
-        .map((t) => ({ topic: t.title, sources: t.sources! }));
-      await a.send(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth));
+      await a.send(first);
     } catch {
       /* status + chat error already emitted */
     }
+  }
+
+  /**
+   * Use another Claude account from now on. In a lesson the tutor finishes what it is saying, then a fresh tutor on
+   * the new account takes over the same lesson (board, chat and plan stay as they are). Returns when it applies.
+   */
+  function switchAccount(id: string): "now" | "after-reply" | "next-lesson" {
+    chooseAccount(id);
+    // a step prepared on the old account is dropped; the next one is prepared on the new account
+    prefetcher.stop();
+    prefetchedFor = null;
+    const old = agent;
+    if (!old || !lesson || !lessonMsg) return "next-lesson";
+    const label = accountLabel(listClaudeAccounts().find((x) => x.id === id) ?? { id });
+    const take = () => {
+      if (agent !== old) return; // a new lesson started meanwhile: it already runs on the new account
+      old.stop();
+      agent = null;
+      pushChat({ kind: "error", info: true, text: `The tutor now runs on ${label}. It picks up where you stopped.` });
+      void launchTutor(
+        resumePrompt({
+          topic: topic ?? lessonMsg?.topic ?? "",
+          when: "today",
+          transcript: transcriptOf(chatLog),
+          frames: hub.layout.all().map((f) => f.title),
+          plan: planStore.plan ? planText(planStore.plan) : undefined,
+          course: hub.course?.name,
+          switched: true,
+        }),
+      );
+    };
+    if (!old.working) {
+      take();
+      return "now";
+    }
+    const onStatus = (st: AgentStatus) => {
+      if (st === "busy" || old.working) return;
+      old.off("status", onStatus);
+      take();
+    };
+    old.on("status", onStatus);
+    return "after-reply";
   }
 
   function onClient(m: ClientMsg) {
@@ -506,6 +562,10 @@ export async function startServer(
       case "restart":
         if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession, undefined, lastDepth);
         return;
+      case "switch_account": {
+        if (isAccountId(m.id) && listClaudeAccounts().some((x) => x.id === m.id && x.signedIn)) switchAccount(m.id);
+        return;
+      }
       case "card_next": {
         const c = hub.deck.next();
         send({ t: "card", card: c ? { id: c.id, front: c.front, back: c.back, ...(c.choices ? { choices: c.choices, answer: c.answer } : {}) } : undefined });
@@ -860,6 +920,23 @@ export async function startServer(
         return void json(res, 200, { library: currentLibrary(), copied: r.copied });
       }
       return void json(res, 200, { library: currentLibrary() });
+    }
+    if (u.pathname === "/api/claude" && req.method === "GET") {
+      // which Claude logins this computer has, and the one the tutor runs on (never a token: only whether one is there)
+      const accounts = listClaudeAccounts().map(({ dir: _dir, ...a }) => a);
+      return void json(res, 200, { accounts, current: currentAccountId() });
+    }
+    if (u.pathname === "/api/claude" && req.method === "POST") {
+      let body: { id?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        return void json(res, 400, { error: "bad json" });
+      }
+      const acc = isAccountId(body.id) ? listClaudeAccounts().find((x) => x.id === body.id) : undefined;
+      if (!acc) return void json(res, 400, { error: "no such Claude account on this computer" });
+      if (!acc.signedIn) return void json(res, 409, { error: "That account isn't signed in." });
+      return void json(res, 200, { current: acc.id, applied: switchAccount(acc.id) });
     }
     if (u.pathname === "/api/tutor" && req.method === "GET") {
       const t = readTutorSettings(libraryRoot());

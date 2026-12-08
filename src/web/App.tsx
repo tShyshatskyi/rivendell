@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Depth, LessonAction, LessonPlan, SessionRequest, AgentStatus, ScreenRole, ServerMsg, TaskCard as Card, Region } from "../shared/protocol";
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
-import { Chat, reduceChat, type ChatItem } from "./chat/Chat";
+import { Chat, reduceChat, SwitchAccount, type ChatItem } from "./chat/Chat";
 import { WaitCard, type Flashcard } from "./wait/WaitCard";
 import { PANEL_W, TutorPanel } from "./board/TutorPanel";
 import { DepthPicker, saveDepth, savedDepth } from "./library/DepthPicker";
@@ -59,7 +59,7 @@ export function App() {
   waitRef.current = wait;
 
   // the Ent: its stage, what it is doing, and when the student last did something
-  const [ent, setEnt] = useState({ stage: 5, awayDays: 0 });
+  const [ent, setEnt] = useState({ stage: 1, awayDays: 0 });
   const [asleepFromAway, setAsleepFromAway] = useState(false);
   const [lastInputAt, setLastInputAt] = useState(() => Date.now());
   const [joyUntil, setJoyUntil] = useState(0);
@@ -379,6 +379,15 @@ export function App() {
     location.href = location.pathname; // reconnect in the new role (and drop a ?board from the address)
   };
 
+  // the account's limit was reached: the tablet offers the other account too (the chat does on the PC)
+  const lastItem = items[items.length - 1];
+  const limitNode =
+    lastItem?.kind === "error" && lastItem.switchTo ? (
+      <div className="msg error">
+        {lastItem.text}
+        <SwitchAccount to={lastItem.switchTo} onSwitch={(id) => conn.current?.send({ t: "switch_account", id })} />
+      </div>
+    ) : null;
   const waitNode =
             wait && (
               <WaitCard
@@ -398,6 +407,13 @@ export function App() {
                 onClose={() => setWait(null)}
               />
             );
+  const panelExtra =
+    limitNode || waitNode ? (
+      <>
+        {limitNode}
+        {waitNode}
+      </>
+    ) : null;
 
   return (
     <div className={`app${barHidden ? " bar-hidden" : ""}${role === "board" ? " role-board" : ""}${role === "desk" ? " role-desk" : ""}`}>
@@ -511,6 +527,7 @@ export function App() {
           onAction={doAction}
           waitCard={waitNode}
           onStop={() => conn.current?.send({ t: "cancel" })}
+          onSwitchAccount={(id) => conn.current?.send({ t: "switch_account", id })}
         />
         <ChatResizer side={chatSide} width={chatWidth} onChange={setChatWidth} onDone={(w) => writeChatWidth(localStorage, w)} />
         <Board
@@ -570,7 +587,7 @@ export function App() {
               stage={ent.stage}
               card={card}
               onPick={(index) => conn.current?.send({ t: "choice", index })}
-              wait={waitNode}
+              wait={panelExtra}
               onOpenChange={setPanelOpen}
               onSend={(text) => conn.current?.send({ t: "user", text })}
               footer={
