@@ -1,6 +1,7 @@
 // One course: its classes and topics (start a lesson on one) and its saved practices (open one to review).
 import { useCallback, useEffect, useState } from "react";
-import { api, type CourseClass, type CourseDetail } from "./api";
+import { api, type CourseClass, type CourseDetail, type PracticeCard } from "./api";
+import { cardsFor } from "./CardsPractice";
 import { durationText, practiceDate } from "./format";
 import { MaterialsBox } from "./MaterialsBox";
 import { EntSprite } from "../ent/EntSprite";
@@ -17,11 +18,14 @@ export function CoursePage(props: {
   /** Opens the start window for a lesson on one class of the syllabus. */
   onStartClass(k: CourseClass): void;
   onReview(sessionId: string): void;
+  /** Opens the practice of flashcards: a topic's, a class's, or (topics null) the whole course's. */
+  onCards(title: string, topics: string[] | null): void;
   onContinue(sessionId: string): void;
   /** Goes up when the library changed: load the course again. */
   version: number;
 }) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
+  const [cards, setCards] = useState<PracticeCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [newTopic, setNewTopic] = useState("");
   const [freshTitles, setFreshTitles] = useState<string[]>([]);
@@ -76,7 +80,19 @@ export function CoursePage(props: {
     </form>
   );
 
-  const load = useCallback(() => api.course(props.slug).then(setCourse, () => setError("Couldn't load this course.")), [props.slug]);
+  const load = useCallback(() => {
+    api.cards(props.slug).then((r) => setCards(r.cards), () => setCards([]));
+    return api.course(props.slug).then(setCourse, () => setError("Couldn't load this course."));
+  }, [props.slug]);
+  /** A button to practise these topics' flashcards, when they have some. */
+  const cardsButton = (title: string, topics: string[]) => {
+    const n = cardsFor(cards, topics).length;
+    return n ? (
+      <button type="button" title={`Practise the ${n} flashcards from your lessons on this`} onClick={() => props.onCards(title, topics)}>
+        Cards · {n}
+      </button>
+    ) : null;
+  };
   useEffect(() => {
     void load();
   }, [load, props.version]);
@@ -181,6 +197,7 @@ export function CoursePage(props: {
                       </span>
                     </span>
                     <span className="topic-meta">{count(k.title) ? `${count(k.title)}×` : ""}</span>
+                    {cardsButton(k.title, [...k.topics, k.title])}
                     <button type="button" className="primary" onClick={() => props.onStartClass(k)}>
                       Go over this class
                     </button>
@@ -195,9 +212,16 @@ export function CoursePage(props: {
           <div className="section-head">
             <h3>Topics</h3>
             {course && course.topics.length > 0 && !planning && (
-              <button type="button" className="primary" onClick={() => setPlanning({ picked: new Set() })}>
-                Plan a session
-              </button>
+              <span className="section-actions">
+                {cards.length > 0 && (
+                  <button type="button" title="Practise all the flashcards from your lessons, missed ones first" onClick={() => props.onCards(course.title, null)}>
+                    All cards · {cards.length}
+                  </button>
+                )}
+                <button type="button" className="primary" onClick={() => setPlanning({ picked: new Set() })}>
+                  Plan a session
+                </button>
+              </span>
             )}
           </div>
           {planning && (
@@ -252,6 +276,7 @@ export function CoursePage(props: {
                 </span>
                 {!planning && (
                   <>
+                    {cardsButton(t.title, [t.title])}
                     <button type="button" className="primary" onClick={() => props.onStart(t.title)}>
                       Start lesson
                     </button>

@@ -391,16 +391,16 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 .task-choices button.picked { background: #eef4ec; border-color: var(--moss, #6b8f4e); opacity: 1; }
 
 /* a long task in the chat scrolls inside itself instead of pushing the messages and buttons away */
-.chat > .task-card { flex-shrink: 0; max-height: 38vh; overflow-y: auto; }
+.chat > .task-card { flex-shrink: 0; max-height: 30vh; overflow-y: auto; }
+/* folded: one line with the part to do now, so the messages keep their room */
+.task-head { display: flex; align-items: center; gap: 8px; }
+.task-head .task-title { flex: 1; }
+.task-fold { padding: 2px 8px; font-size: 12px; border-radius: 999px; }
+.task-card.folded { padding: 8px 14px; }
+.task-now { margin-top: 4px; font-size: 14.5px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* a question answered with a click, compact so it fits the chat column with the messages still visible */
 
-/* ---- the recall card while the tutor works, floating on the board (PC) ---- */
-.board-dock {
-  position: absolute; top: 70px; right: 16px; z-index: 6; width: min(380px, calc(100% - 300px));
-  max-height: calc(100% - 150px); overflow-y: auto;
-}
-.board-dock .wait-card { margin: 0; box-shadow: 0 6px 20px rgba(31, 61, 43, 0.14); }
 
 /* the quick question: a window over the board, gone once answered */
 .ask-pop {
@@ -703,3 +703,12 @@ button.start-depth.on { border-color: var(--forest-2); background: #f6faf3; }
 .start-part-title { font-size: 14.5px; }
 .start-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 22px 16px; border-top: 1px solid var(--line); flex: none; }
 .start-depth-chosen { font-size: 13px; color: var(--muted); }
+
+/* ---- practising flashcards, apart from the lessons ---- */
+.section-actions { display: flex; gap: 8px; }
+.cards-practice { max-width: 640px; }
+.cards-practice h2 { margin-bottom: 4px; }
+.cards-practice .wait-card { margin: 14px 0 0; padding: 18px 20px; }
+.cards-practice .wait-front { font-size: 18px; }
+.cards-practice .wait-back, .cards-practice .wait-choices button { font-size: 16px; }
+.cards-result { font-size: 16px; margin: 16px 0 12px; }

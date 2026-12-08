@@ -13,8 +13,10 @@ export class BoardHub {
   readonly layout: FrameLayout;
   /** The course whose materials the tutor may show (null = topic without materials). */
   course: { name: string; dir: string } | null = null;
-  /** Flashcards of the current lesson. */
+  /** Flashcards of the current lesson's course. */
   deck = new CardDeck();
+  /** The lesson's topics, to tag its flashcards (the first is the default). */
+  topics: string[] = [];
   /** Expected final answers of task frames (for the instant check). */
   readonly answers = new Map<string, { answer: string; label?: string }>();
   /** Called when a task frame opens, so the UI can offer an answer box. */
@@ -25,6 +27,10 @@ export class BoardHub {
   /** What the student drew since the last check, when they pressed Check without a task frame. */
   workRegion: Region | null = null;
 
+  /** Counts the student's messages to the tutor: each starts a new turn. */
+  turn = 0;
+  /** The turn in which the open quick question was asked. */
+  choiceTurn = -1;
   /** The task the PC shows (statement, parts, or a choice question). */
   card: TaskCard | null = null;
   onCard: ((c: TaskCard | null) => void) | null = null;

@@ -4,7 +4,7 @@ import type { Depth, LessonAction, LessonPlan, SessionRequest, AgentStatus, Scre
 import { connect, type Connection, type Stopped } from "./ws";
 import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, SwitchAccount, type ChatItem } from "./chat/Chat";
-import { WaitCard, type Flashcard } from "./wait/WaitCard";
+import { CardsPractice } from "./library/CardsPractice";
 import { PANEL_W, TutorPanel } from "./board/TutorPanel";
 import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
@@ -29,7 +29,6 @@ import { readDeviceMode, writeDeviceMode, type DeviceMode } from "./device";
 
 type Side = "left" | "right";
 
-const WAIT_DELAY_MS = 3000;
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
   idle: "No lesson yet",
@@ -63,9 +62,6 @@ export function App() {
   /** The current task's work frame, where the student writes its solution. */
   const [workFrame, setWorkFrame] = useState<string | null>(null);
   const [answerLabel, setAnswerLabel] = useState<string | undefined>();
-  const [wait, setWait] = useState<{ mode: "guess" | "card"; card: Flashcard | null } | null>(null);
-  const waitRef = useRef(wait);
-  waitRef.current = wait;
 
   // the Ent: its stage, what it is doing, and when the student last did something
   const [ent, setEnt] = useState({ stage: 1, awayDays: 0 });
@@ -143,18 +139,15 @@ export function App() {
   }, []);
   const mood = entMood({ status, joyUntil, lastInputAt, asleepFromAway, now });
 
-  // show a wait activity when the tutor has been busy for a few seconds
-  useEffect(() => {
-    // a flashcard stays until the student grades or closes it: the tutor's reply doesn't take it away
-    if (status !== "busy") return;
-    const t = setTimeout(() => {
-      if (!waitRef.current) conn.current?.send({ t: "card_next" });
-    }, WAIT_DELAY_MS);
-    return () => clearTimeout(t);
-  }, [status]);
   const [courses, setCourses] = useState<{ name: string }[]>([]);
   // what fills the main area: the lesson, or a library screen laid over it (the lesson keeps running underneath)
-  type View = { k: "lesson" } | { k: "home" } | { k: "course"; slug: string } | { k: "review"; slug: string; id: string };
+  type View =
+    | { k: "lesson" }
+    | { k: "home" }
+    | { k: "course"; slug: string }
+    | { k: "review"; slug: string; id: string }
+    /** Practising flashcards: a topic's, a class's, or (topics null) the whole course's. */
+    | { k: "cards"; slug: string; title: string; topics: string[] | null };
   const [view, setView] = useState<View>({ k: "home" });
   type LessonInfo = Extract<ServerMsg, { t: "lesson" }>;
   const [lessonInfo, setLessonInfo] = useState<LessonInfo | null>(null);
@@ -295,9 +288,6 @@ export function App() {
           setEnt({ stage: m.stage, awayDays: m.awayDays });
           setAsleepFromAway(m.awayDays >= 2);
           break;
-        case "card":
-          setWait(m.card ? { mode: "card", card: m.card } : null);
-          break;
         case "task":
           setTaskFrame(m.frameId);
           setWorkFrame(m.workId ?? null);
@@ -386,7 +376,6 @@ export function App() {
   };
 
   const doAction = (action: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string) => {
-    setWait(null);
     // the tutor looks at the task frame, or at what was written on the board since the last check when there is no
     // task frame or the new writing is mostly elsewhere (answers written under the tutor's questions, say)
     let frameId = taskFrame ?? undefined;
@@ -418,33 +407,6 @@ export function App() {
         <SwitchAccount to={lastItem.switchTo} onSwitch={(id) => conn.current?.send({ t: "switch_account", id })} />
       </div>
     ) : null;
-  const waitNode =
-            wait && (
-              <WaitCard
-                mode={wait.mode}
-                card={wait.card}
-                busy={status === "busy"}
-                onGuess={(text) => {
-                  conn.current?.send({ t: "guess", text });
-                  setWait(null);
-                  if (status === "busy") conn.current?.send({ t: "card_next" });
-                }}
-                onGrade={(id, grade) => {
-                  conn.current?.send({ t: "card_grade", id, grade });
-                  setWait(null);
-                  if (status === "busy") conn.current?.send({ t: "card_next" });
-                }}
-                onClose={() => setWait(null)}
-              />
-            );
-  const panelExtra =
-    limitNode || waitNode ? (
-      <>
-        {limitNode}
-        {waitNode}
-      </>
-    ) : null;
-
   return (
     <div className={`app${barHidden ? " bar-hidden" : ""}${role === "board" ? " role-board" : ""}${role === "desk" ? " role-desk" : ""}`}>
       {barHidden && role !== "board" && (
@@ -532,7 +494,7 @@ export function App() {
               {plan && (
                 <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live onSkip={(item, skip) => conn.current?.send({ t: "plan_skip", item, skip })} />
               )}
-              {card && !card.choices && <TaskCard card={card} brief={card.frameId !== null} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
+              {card && !card.choices && <TaskCard card={card} brief={card.frameId !== null} foldable onPick={(index) => conn.current?.send({ t: "choice", index })} />}
             </>
           }
           hasTask={taskFrame !== null}
@@ -565,7 +527,7 @@ export function App() {
                   top: 100,
                   bottom: 110,
                 }
-              : { left: 240, top: 90, right: waitNode ? 420 : 20, bottom: 70 } // the pen style panel opens on the left; the recall card floats top right
+              : { left: 240, top: 90, right: 20, bottom: 70 } // the pen style panel opens on the left
           }
         >
           {role === "board" && !panelOpen && (
@@ -607,7 +569,7 @@ export function App() {
               stage={ent.stage}
               card={card}
               onPick={(index) => conn.current?.send({ t: "choice", index })}
-              wait={panelExtra}
+              wait={limitNode}
               onOpenChange={setPanelOpen}
               onSend={(text) => conn.current?.send({ t: "user", text })}
               footer={
@@ -638,10 +600,6 @@ export function App() {
                 <TaskCard card={asking} onPick={(index) => conn.current?.send({ t: "choice", index })} />
               </div>
             ))}
-          {role !== "board" && waitNode && (
-            // the recall card while the tutor works floats on the board, top right, rather than squeezing the chat
-            <div className="board-dock">{waitNode}</div>
-          )}
           {role !== "board" && lessonInfo && !slidesOpen && (
             <button type="button" className="slides-open" onClick={() => setSlidesOpen(true)} title="Read the course slides; put a page on the board to write on it">
               📄 Slides
@@ -693,10 +651,12 @@ export function App() {
                   askStart(k.title, (d) => startInCourse(slug, k.title, { topics, depth: d, classId: k.id }));
                 }}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
+                onCards={(title, topics) => go({ k: "cards", slug: view.slug, title, topics })}
                 onContinue={(id) => continuePractice(view.slug, id)}
                 version={libVersion}
               />
             )}
+            {view.k === "cards" && <CardsPractice slug={view.slug} title={view.title} topics={view.topics} onBack={() => go({ k: "course", slug: view.slug })} />}
             {view.k === "review" && (
               <Review
                 slug={view.slug}

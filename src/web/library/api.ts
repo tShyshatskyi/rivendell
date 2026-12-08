@@ -9,6 +9,7 @@ export type Topic = { id: string; title: string; created: string; note?: string;
 export type LessonSummary = { notes: string; topics: { title: string; level: "introduced" | "practised" | "mastered"; weak?: string[] }[]; notCovered?: string[]; at: string };
 export type SessionMeta = { id: string; course: string; topic: string; started: string; updated: string; messages: number; checks: number; correct: number; hasBoard: boolean; pausedMs?: number };
 export type CourseClass = { id: string; title: string; when?: string; summary: string; topics: string[]; sources: string[]; readings?: string[]; brief?: string; briefStale?: string[] };
+export type PracticeCard = { id: string; front: string; back: string; choices?: string[]; answer?: number; topic?: string; last: "again" | "hard" | "good" | null };
 export type CourseDetail = { slug: string; title: string; kseCourse?: string; topics: Topic[]; classes?: CourseClass[]; sessions: SessionMeta[] };
 export type Practice = { meta: SessionMeta; chat: ChatEvent[]; board: { elements?: unknown[]; files?: Record<string, unknown> } | null; plan: LessonPlan | null; summary?: LessonSummary | null };
 
@@ -39,6 +40,8 @@ export const api = {
   linkMaterials: (slug: string, kseCourse: string) => send<unknown>(`/api/library/courses/${slug}`, "PATCH", { kseCourse }),
   library: () => get<Library>("/api/library"),
   course: (slug: string) => get<CourseDetail>(`/api/library/courses/${slug}`),
+  cards: (slug: string) => get<{ cards: PracticeCard[] }>(`/api/library/courses/${slug}/cards`),
+  gradeCard: (slug: string, id: string, grade: "again" | "hard" | "good") => send<void>(`/api/library/courses/${slug}/cards/${id}`, "POST", { grade }),
   practice: (slug: string, id: string) => get<Practice>(`/api/library/courses/${slug}/sessions/${id}`),
   createCourse: (title: string, kseCourse?: string) => send<{ slug: string }>("/api/library/courses", "POST", { title, kseCourse }),
   addTopic: (slug: string, title: string) => send<Topic>(`/api/library/courses/${slug}/topics`, "POST", { title }),

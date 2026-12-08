@@ -15,32 +15,21 @@ describe("CardDeck", () => {
     expect(d.all()[0].id).toMatch(/^c\d+$/);
   });
 
-  it("rotates: least recently shown first, never the same card twice in a row", () => {
+  it("orders practice: missed first, then never practised, then the rest; filters by topic", () => {
     const d = new CardDeck();
-    d.add([{ front: "A", back: "a" }, { front: "B", back: "b" }]);
-    const first = d.next()!;
-    const second = d.next()!;
-    expect(second.id).not.toBe(first.id);
-    expect(d.next()!.id).toBe(first.id);
-  });
-
-  it("returns nothing for an empty deck and repeats a single card only with others absent", () => {
-    const d = new CardDeck();
-    expect(d.next()).toBeUndefined();
-    d.add([{ front: "A", back: "a" }]);
-    expect(d.next()!.front).toBe("A");
-    expect(d.next()!.front).toBe("A");
-  });
-
-  it("puts cards graded 'again' first", () => {
-    const d = new CardDeck();
-    d.add([{ front: "A", back: "a" }, { front: "B", back: "b" }, { front: "C", back: "c" }]);
-    const a = d.next()!;
-    const b = d.next()!;
+    d.add([
+      { front: "A", back: "a", topic: "Costs" },
+      { front: "B", back: "b", topic: "Costs" },
+      { front: "C", back: "c", topic: "costs" },
+      { front: "D", back: "d", topic: "Supply" },
+      { front: "E", back: "e" },
+    ]);
+    const [a, b] = d.all();
     d.grade(a.id, "good");
     d.grade(b.id, "again");
-    d.next(); // C (never shown)
-    expect(d.next()!.id).toBe(b.id);
+    expect(d.practice(["Costs"]).map((c) => c.front)).toEqual(["B", "C", "A"]);
+    expect(d.practice().map((c) => c.front)).toEqual(["B", "C", "D", "E", "A"]);
+    expect(d.practice(["Nothing"])).toEqual([]);
   });
 
   it("persists cards and grades to a json file", () => {

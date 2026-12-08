@@ -122,32 +122,25 @@ describe("server", () => {
     ws.close();
   });
 
-  it("serves flashcards and records grades and guesses", async () => {
+  it("keeps the lesson's flashcards for practice on the course page, with their topic and grades", async () => {
     const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`);
-    const msgs: { t: string; [k: string]: unknown }[] = [];
-    ws.on("message", (d) => msgs.push(JSON.parse(d.toString())));
     await new Promise((r) => ws.once("open", r));
     ws.send(JSON.stringify({ t: "start", topic: "cards topic" }));
     await new Promise((r) => setTimeout(r, 100));
-    ws.send(JSON.stringify({ t: "card_next" }));
-    await new Promise((r) => setTimeout(r, 50));
-    expect(msgs.find((m) => m.t === "card")).toMatchObject({ t: "card" });
-    expect((msgs.find((m) => m.t === "card") as { card?: unknown }).card).toBeUndefined();
-
     const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
     const rpc = (id: number, method: string, params: unknown) =>
       fetch(`${srv.url}/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }) }).then((r) => r.text());
     await rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } });
     await rpc(2, "tools/call", { name: "cards_add", arguments: { cards: [{ front: "Q1", back: "A1" }] } });
-    msgs.length = 0;
-    ws.send(JSON.stringify({ t: "card_next" }));
-    await new Promise((r) => setTimeout(r, 50));
-    const card = (msgs.find((m) => m.t === "card") as unknown as { card: { id: string; front: string } }).card;
-    expect(card.front).toBe("Q1");
-    ws.send(JSON.stringify({ t: "card_grade", id: card.id, grade: "good" }));
-    ws.send(JSON.stringify({ t: "guess", text: "step 2 sign" }));
-    await new Promise((r) => setTimeout(r, 50));
-    expect(ws.readyState).toBe(WebSocket.OPEN);
+    const url = `${srv.url}/api/library/courses/quick-lessons/cards`;
+    const { cards } = (await (await fetch(url)).json()) as { cards: { id: string; front: string; topic?: string; last: string | null }[] };
+    expect(cards).toEqual([expect.objectContaining({ front: "Q1", topic: "cards topic", last: null })]);
+    const r = await fetch(`${url}/${cards[0].id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grade: "again" }) });
+    expect(r.status).toBe(204);
+    expect((await fetch(`${url}/${cards[0].id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grade: "meh" }) })).status).toBe(400);
+    expect((await fetch(`${url}/c999`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grade: "good" }) })).status).toBe(404);
+    const again = (await (await fetch(url)).json()) as { cards: { last: string | null }[] };
+    expect(again.cards[0].last).toBe("again");
     ws.close();
   });
 

@@ -1,5 +1,5 @@
 // On the tablet: the tutor steps in beside the board when it has something to say, and steps out when the student
-// writes. One place for the tutor's words, the task and the flashcards, so the student never has to look at the PC.
+// writes. One place for the tutor's words and the task, so the student never has to look at the PC.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Rich, type ChatItem } from "../chat/Chat";
 import { EntSprite } from "../ent/EntSprite";
@@ -33,7 +33,7 @@ export function turnsKey(turns: readonly Turn[]): string | null {
   return last ? `${turns.length}:${last.texts.join("").length}` : null;
 }
 
-/** Whether the panel should open by itself: a new message from the tutor, or flashcards to do while it works. */
+/** Whether the panel should open by itself: a new message from the tutor, or a notice to read (the account's limit). */
 export function shouldOpen(prev: { msgKey: string | null; waiting: boolean }, now: { msgKey: string | null; waiting: boolean; busy: boolean }): boolean {
   if (now.waiting && !prev.waiting) return true;
   return !now.busy && now.msgKey !== null && now.msgKey !== prev.msgKey;
@@ -48,7 +48,7 @@ export function TutorPanel(props: {
   stage: number;
   card: Card | null;
   onPick(i: number): void;
-  /** Flashcards to do while the tutor works, when there are some. */
+  /** A notice above the messages (the account's limit was reached), when there is one. */
   wait: ReactNode;
   onOpenChange?(open: boolean): void;
   /** The lesson buttons, at the bottom of the open panel (on the board's edge when it is closed). */

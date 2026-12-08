@@ -82,7 +82,6 @@ export type ServerMsg =
   | { t: "reset" }
   /** The current task; workId is its "Your work" frame, where the student writes (a check looks at both). */
   | { t: "task"; frameId: string; answerLabel?: string; workId?: string }
-  | { t: "card"; card?: { id: string; front: string; back: string; choices?: string[]; answer?: number } }
   | { t: "ent"; stage: number; awayDays: number }
   /** The running lesson: which course and topic, and the saved session it is recorded in. */
   | { t: "lesson"; course: string; courseTitle: string; topic: string; sessionId: string }
@@ -120,9 +119,6 @@ export type ClientMsg =
   | { t: "resume"; course: string; sessionId: string }
   | { t: "hand_over" }
   | { t: "restart" }
-  | { t: "card_next" }
   /** Run the tutor on another Claude account (a config folder in the home folder), continuing the lesson. */
   | { t: "switch_account"; id: string }
-  | { t: "card_grade"; id: string; grade: "again" | "hard" | "good" }
-  | { t: "guess"; text: string }
   | { t: "cancel" };

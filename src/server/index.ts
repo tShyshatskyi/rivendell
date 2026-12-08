@@ -200,12 +200,12 @@ export async function startServer(
   let status: { agent: AgentStatus; detail?: string } = { agent: "idle" };
   let topic: string | undefined;
   let chatLog: ChatEvent[] = [];
-  let pendingGuess: string | null = null;
   /** The current course's Ent (sent on lesson start and to every newly connected browser). */
   let entMsg: Extract<ServerMsg, { t: "ent" }> | null = null;
   let pendingNotes: string[] = [];
-  /** Adds context notes ([SHOWN] steps) and the student's pre-feedback guess to the next message for the tutor. */
-  const withGuess = (text: string) => {
+  /** Adds context notes ([SHOWN] steps, [TIME]) to the next message for the tutor; each one starts a new turn. */
+  const withNotes = (text: string) => {
+    hub.turn++;
     const parts = [...pendingNotes];
     const plan = planStore.plan;
     if (plan) {
@@ -213,9 +213,7 @@ export async function startServer(
       const at = plan.items.findIndex((i) => !i.done && !i.skip);
       parts.push(`[TIME] ${used} min in; ${at < 0 ? "all plan items are done" : `on plan item ${at + 1}`}.`);
     }
-    if (pendingGuess) parts.push(`(My guess before your feedback: ${pendingGuess})`);
     pendingNotes = [];
-    pendingGuess = null;
     return [...parts, text].join("\n");
   };
   let lesson: { cwd: string; dirs: string[] } | null = null;
@@ -238,6 +236,7 @@ export async function startServer(
       setup: (h) => {
         h.course = hub.course;
         h.deck = hub.deck;
+        h.topics = hub.topics;
       },
     },
   );
@@ -262,7 +261,7 @@ export async function startServer(
       await hub.apply(ops);
     } catch (e) {
       pushChat({ kind: "error", text: `Could not show the prepared step: ${(e as Error).message}` });
-      if (agent) void agent.send(withGuess(buildActionPrompt("next", {})));
+      if (agent) void agent.send(withNotes(buildActionPrompt("next", {})));
       return;
     }
     const hasTask = p.taskFrameId && p.taskFrameId !== first?.id;
@@ -389,7 +388,6 @@ export async function startServer(
     const root = materialsRoot();
     const course = kseName && root ? listCourses(root).find((c) => c.name === kseName) : undefined;
     hub.course = course ?? null;
-    pendingGuess = null;
     const slug = libCourse ? courseSlug! : courseName ? slugify(courseName) : "quick-lessons";
     const title = libCourse?.title ?? courseName ?? "Quick lessons";
     const workspace = ensureCourse(slug, title);
@@ -405,6 +403,7 @@ export async function startServer(
     recentRecorders.length = Math.min(recentRecorders.length, 3);
     lessonMsg = { t: "lesson", course: slug, courseTitle: title, topic: newTopic, sessionId: rec.meta.id };
     hub.deck = new CardDeck(path.join(workspace, "cards.json"));
+    hub.topics = session ? [...session.topics] : [newTopic];
     send({ t: "reset" });
     const ent = touchEnt(workspace, new Date());
     // the Ent grows with the course's progress (a new course starts as an acorn)
@@ -587,17 +586,6 @@ export async function startServer(
         if (isAccountId(m.id) && listClaudeAccounts().some((x) => x.id === m.id && x.signedIn)) switchAccount(m.id);
         return;
       }
-      case "card_next": {
-        const c = hub.deck.next();
-        send({ t: "card", card: c ? { id: c.id, front: c.front, back: c.back, ...(c.choices ? { choices: c.choices, answer: c.answer } : {}) } : undefined });
-        return;
-      }
-      case "card_grade":
-        hub.deck.grade(m.id, m.grade);
-        return;
-      case "guess":
-        if (m.text.trim()) pendingGuess = m.text.trim().slice(0, 300);
-        return;
       case "cancel":
         void agent?.cancel();
         return;
@@ -605,7 +593,7 @@ export async function startServer(
         if (!m.text.trim()) return;
         pushChat({ kind: "user", text: m.text });
         if (m.answer) recorder?.check();
-        if (agent) void agent.send(withGuess(m.answer ? answerPrompt(m.text) : m.text));
+        if (agent) void agent.send(withNotes(m.answer ? answerPrompt(m.text) : m.text));
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
       case "plan_skip": {
@@ -626,7 +614,7 @@ export async function startServer(
         // the [PLAN] notes already carry each unticked part; [GO] says the plan is settled
         pendingNotes = pendingNotes.filter((n) => !n.startsWith("[PLAN] item "));
         void agent.send(
-          withGuess(
+          withNotes(
             `[GO] I've looked at the plan.${skipped.length ? ` Leave out ${skipped.join(", ")}: I don't need ${skipped.length === 1 ? "it" : "them"}.` : " Keep all of it."} Start now: your 1-2 opening questions, then teach.`,
           ),
         );
@@ -638,7 +626,7 @@ export async function startServer(
         pushChat({ kind: "user", text: `My answer: ${picked}` });
         recorder?.check();
         // the verdict comes first: once the tutor went straight on to new material and left the answer unjudged
-        if (agent) void agent.send(withGuess(`[CHOICE] ${picked}\n(Judge this answer before anything else: start your reply with ✓ Correct or ✗ Not yet and say why in a sentence or two.)`));
+        if (agent) void agent.send(withNotes(`[CHOICE] ${picked}\n(Judge this answer before anything else: start your reply with ✓ Correct or ✗ Not yet and say why in a sentence or two.)`));
         return;
       }
       case "slide_to_board": {
@@ -707,7 +695,7 @@ export async function startServer(
         const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick, space, work: !!m.region });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
-        if (agent) void agent.send(withGuess(prompt));
+        if (agent) void agent.send(withNotes(prompt));
         return;
       }
     }
@@ -808,7 +796,7 @@ export async function startServer(
       res.writeHead(204).end();
       return;
     }
-    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions|materials)(?:\/([^/]+))?)?$/.exec(u.pathname);
+    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions|materials|cards)(?:\/([^/]+))?)?$/.exec(u.pathname);
     if (courseRoute) {
       const [, slug, kind, id] = courseRoute;
       const course = readCourse(slug);
@@ -849,9 +837,13 @@ export async function startServer(
         } catch {
           return void json(res, 400, { error: "bad json" });
         }
+        const before = course.topics.find((t) => t.id === decodeURIComponent(id))?.title;
         const r = typeof body.title === "string" ? renameTopic(slug, decodeURIComponent(id), body.title) : "missing";
         if (r === "taken") return void json(res, 409, { error: "this course already has a topic with that name" });
         if (r === "missing") return void json(res, 404, { error: "no such topic" });
+        // the topic's practice cards follow it
+        const after = readCourse(slug)?.topics.find((t) => t.id === decodeURIComponent(id))?.title;
+        if (before && after) (lessonMsg?.course === slug ? hub.deck : new CardDeck(path.join(coursesDir(), slug, "cards.json"))).renameTopic(before, after);
         return void json(res, 200, {});
       }
       if (kind === "topics" && !id && req.method === "POST") {
@@ -886,6 +878,28 @@ export async function startServer(
           pending: diff ? { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length, firstCheck: !seen, noClasses: !course.classes?.length } : null,
           check: curator.status(slug),
         });
+      }
+      if (kind === "cards") {
+        // the course's practice cards; a running lesson of this course holds the same deck in memory, so use that one
+        const deck = lessonMsg?.course === slug ? hub.deck : new CardDeck(path.join(coursesDir(), slug, "cards.json"));
+        if (!id && req.method === "GET") {
+          const cards = deck.practice().map(({ id, front, back, choices, answer, topic, grades }) => ({ id, front, back, choices, answer, topic, last: grades[grades.length - 1] ?? null }));
+          return void json(res, 200, { cards });
+        }
+        if (id && req.method === "POST") {
+          let body: { grade?: unknown };
+          try {
+            body = (await readJson(req)) as typeof body;
+          } catch {
+            return void json(res, 400, { error: "bad json" });
+          }
+          const g = body.grade;
+          if (g !== "again" && g !== "hard" && g !== "good") return void json(res, 400, { error: "grade must be again, hard or good" });
+          if (!deck.all().some((c) => c.id === id)) return void json(res, 404, { error: "no such card" });
+          deck.grade(id, g);
+          res.writeHead(204).end();
+          return;
+        }
       }
       if (kind === "sessions" && id && req.method === "GET") {
         const sess = isSessionId(id) ? readSession(slug, id) : null;

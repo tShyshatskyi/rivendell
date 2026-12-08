@@ -59,4 +59,24 @@ describe("the task card on the PC", () => {
     expect(hub.card!.picked).toBe(1);
     expect(hub.pickChoice(0)).toBeNull(); // one answer per question
   });
+
+  it("one quick question per turn: a second in the same turn is refused, the next turn may ask again", async () => {
+    const { hub, call } = await setup();
+    await call("ask_choice", { question: "Q1?", options: ["a", "b"] });
+    const second = await call("ask_choice", { question: "Q2?", options: ["a", "b"] });
+    expect(second.isError).toBe(true);
+    expect(hub.card).toMatchObject({ statement: "Q1?" });
+    hub.turn++; // the student wrote something instead of clicking
+    expect((await call("ask_choice", { question: "Q3?", options: ["a", "b"] })).isError).toBeFalsy();
+    expect(hub.card).toMatchObject({ statement: "Q3?" });
+    hub.pickChoice(0);
+    expect((await call("ask_choice", { question: "Q4?", options: ["a", "b"] })).isError).toBeFalsy();
+  });
+
+  it("flashcards are tagged with one of the lesson's topics, the first by default", async () => {
+    const { hub, call } = await setup();
+    hub.topics = ["Short-run costs", "Long-run costs"];
+    await call("cards_add", { cards: [{ front: "A?", back: "a", topic: "long-run COSTS" }, { front: "B?", back: "b" }, { front: "C?", back: "c", topic: "Elsewhere" }] });
+    expect(hub.deck.all().map((c) => c.topic)).toEqual(["Long-run costs", "Short-run costs", "Short-run costs"]);
+  });
 });
