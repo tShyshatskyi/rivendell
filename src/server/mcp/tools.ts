@@ -99,95 +99,6 @@ export function tableLatex(header: string[], rows: string[][]): string {
   return [`\\def\\arraystretch{1.6}\\begin{array}{|${"c|".repeat(n)}}\\hline`, line(header, true), ...rows.map((r) => line(r)), "\\end{array}"].join("\n");
 }
 
-const MARK_HINT =
-  "To mark mistakes right on this writing (circle, underline, strike, tick), call board_mark with boxes as fractions of this image.";
-
-type Mark = { box: number[]; kind: "circle" | "underline" | "strike" | "tick" | "cross"; label?: string; color?: "red" | "green" | "orange" | "blue" };
-
-/** Width of the margin right of the work where the marks' labels go (the feedback frame starts 200 px further). */
-const MARGIN_W = 170;
-
-/**
- * Excalidraw skeletons for a teacher's marks on the board area `b` the snapshot image showed. On the writing itself only
- * thin, see-through marks and a small number; each label goes in the margin right of the work, joined to its mark by
- * a dashed line, so nothing is written over the student's text.
- */
-type InkBox = { x: number; y: number; w: number; h: number; /** the student's own stroke */ own?: boolean };
-
-/**
- * A mark's box as the tutor guessed it from the picture, moved onto the student's actual strokes: the strokes whose
- * middle is in the box (or close around it), within limits. Nothing there: the guess stays.
- */
-export function snapToInk(box: { x0: number; y0: number; x1: number; y1: number }, ink: readonly InkBox[]): { x0: number; y0: number; x1: number; y1: number } {
-  const slack = Math.max(30, 0.25 * Math.max(box.x1 - box.x0, box.y1 - box.y0));
-  const E = { x0: box.x0 - slack, y0: box.y0 - slack, x1: box.x1 + slack, y1: box.y1 + slack };
-  const hit = ink.filter((o) => {
-    if (!o.own) return false;
-    const cx = o.x + o.w / 2;
-    const cy = o.y + o.h / 2;
-    return cx >= E.x0 && cx <= E.x1 && cy >= E.y0 && cy <= E.y1;
-  });
-  if (!hit.length) return box;
-  return {
-    x0: Math.max(E.x0, Math.min(...hit.map((o) => o.x))),
-    y0: Math.max(E.y0, Math.min(...hit.map((o) => o.y))),
-    x1: Math.min(E.x1, Math.max(...hit.map((o) => o.x + o.w))),
-    y1: Math.min(E.y1, Math.max(...hit.map((o) => o.y + o.h))),
-  };
-}
-
-export function marksSkeleton(marks: Mark[], b: { x: number; y: number; w: number; h: number }, ink: InkBox[] = []): unknown[] {
-  const out: unknown[] = [];
-  const pad = 10;
-  const marginX = b.x + b.w + 20;
-  let nextFree = -Infinity; // the margin fills top to bottom
-  const sorted = [...marks].sort((m1, m2) => Math.min(m1.box[1], m1.box[3]) - Math.min(m2.box[1], m2.box[3]));
-  for (const m of sorted) {
-    const [l, t, r, bt] = m.box;
-    // onto the strokes the tutor meant: its box is read off a picture and is often a little off
-    const { x0, y0, x1, y1 } = snapToInk(
-      { x0: b.x + Math.min(l, r) * b.w, x1: b.x + Math.max(l, r) * b.w, y0: b.y + Math.min(t, bt) * b.h, y1: b.y + Math.max(t, bt) * b.h },
-      ink,
-    );
-    const color = COLORS[m.color ?? (m.kind === "tick" ? "green" : "red")];
-    const pen = { strokeColor: color, strokeWidth: 2, roughness: 1, opacity: 75 };
-    let right = x1; // where the leader starts
-    if (m.kind === "circle") {
-      out.push({ type: "ellipse", x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, backgroundColor: "transparent", ...pen });
-      right = x1 + pad;
-    } else if (m.kind === "underline") out.push({ type: "line", x: x0, y: y1 + 6, points: [[0, 0], [x1 - x0, 0]], ...pen });
-    else if (m.kind === "strike") out.push({ type: "line", x: x0, y: (y0 + y1) / 2, points: [[0, 0], [x1 - x0, 0]], ...pen, strokeWidth: 1.5, opacity: 60 });
-    else {
-      out.push({ type: "text", x: x1 + 6, y: (y0 + y1) / 2 - 16, text: m.kind === "tick" ? "✓" : "✗", fontSize: 26, strokeColor: color });
-      right = x1 + 30;
-    }
-    const label = m.label?.trim();
-    if (!label) continue;
-    // the mistake's number right at the mark, small, at its top-right corner
-    const num = /^(\d+)\s*[:.)—-]/.exec(label)?.[1];
-    if (num) {
-      out.push({ type: "text", x: right + 4, y: y0 - pad - 26, text: num, fontSize: 24, strokeColor: color });
-      right += 26;
-    }
-    const size = 24;
-    let box = textBox(label, size, MARGIN_W);
-    const ly = Math.max(nextFree, (y0 + y1) / 2 - box.h / 2);
-    // just right of whatever is on the board at the label's height (the student's line, a table…), if it fits in the
-    // frame; else in the margin beside the frame
-    const level = ink.filter((o) => o.y < ly + box.h + 10 && o.y + o.h > ly - 10 && o.x < b.x + b.w && o.x + o.w > b.x);
-    let lx = Math.max(right, ...level.map((o) => o.x + o.w)) + 30;
-    const room = b.x + b.w - 20 - lx;
-    if (room >= MARGIN_W) box = textBox(label, size, Math.min(320, room));
-    else lx = marginX;
-    nextFree = ly + box.h + 8;
-    out.push({ type: "text", x: lx, y: ly, width: box.w, text: box.wrapped, fontSize: size, strokeColor: color });
-    const my = m.kind === "underline" ? y1 + 6 : (y0 + y1) / 2;
-    const ty = ly + Math.min(box.h, size * 1.3) / 2;
-    out.push({ type: "line", x: right + 4, y: my, points: [[0, 0], [lx - 8 - (right + 4), ty - my]], strokeColor: color, strokeWidth: 1, strokeStyle: "dashed", opacity: 45, roughness: 0 });
-  }
-  return out;
-}
-
 /**
  * The statement without the parts listed in it again ("… then answer: (a) … (b) …"): when a task has parts, they are
  * shown once, as the parts.
@@ -272,7 +183,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_new_frame",
     {
       description:
-        "Open a new frame on the board and move the student's view to it. kind=explain for teaching, kind=task for an exercise: the task frame holds the statement (and anything you add for it); the student solves it by hand in its \"Your work\" frame, which appears on its left. Returns the task frame's id (use it for snapshots, marks and feedback; they cover the work frame too).",
+        "Open a new frame on the board and move the student's view to it. kind=explain for teaching, kind=task for an exercise: the task frame holds the statement (and anything you add for it); the student solves it by hand in its \"Your work\" frame, which appears right under it. Returns the task frame's id (use it for snapshots and feedback; they cover the work frame too).",
       inputSchema: {
         kind: z.enum(["explain", "task"]),
         title: z.string().describe("Short title shown on the frame"),
@@ -291,9 +202,9 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ kind, title, answer, answerLabel, statement, parts }) =>
       guarded(async () => {
         const f = L.newFrame(kind, title);
-        // a task comes with its work frame on the left: the student writes there, beside the statement
+        // a task comes with its work frame right under it: the student writes there, below the statement
         const work = kind === "task" ? L.workOf(f.id) : undefined;
-        await send(work ? [frameOp(f), frameOp(work), { op: "focus", frameId: work.id, alsoShow: f.id }] : [frameOp(f), { op: "focus", frameId: f.id }]);
+        await send(work ? [frameOp(f), frameOp(work), { op: "focus", frameId: f.id, alsoShow: work.id }] : [frameOp(f), { op: "focus", frameId: f.id }]);
         if (kind === "explain") hub.setCard(null);
         if (kind === "task") {
           // the task's text stands at the top of its frame, where the student writes the answer
@@ -470,67 +381,26 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (!hub.connected) throw new Error("Board not open: the Rivendell window is not connected.");
         if (frameId === "work") {
           if (!hub.workRegion) throw new Error("The student has not written anything new outside task frames.");
-          hub.lastShot = "work";
           const png = await hub.snapshot("work", hub.workRegion);
-          return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
         }
         let f = frameId ? L.get(frameId) : ([...L.all()].reverse().find((x) => x.kind === "task" || x.kind === "space") ?? L.latest());
         if (!f) throw new Error("There are no frames on the board yet.");
         // a task's work frame is looked at as its task (the two together)
         if (f.kind === "space" && f.forTask && L.workOf(f.forTask) === f) f = L.get(f.forTask)!;
-        hub.lastShot = f.id;
         // a task is seen with its work frame beside it
         const both = L.workOf(f.id) ? L.taskBox(f.id) : null;
         try {
           // nothing written yet in the task or its work frame: the task frame alone still shows what is asked
           const png = both ? await hub.snapshot(f.id, both).catch((e: Error) => (/Nothing is written/.test(e.message) ? hub.snapshot(f.id) : Promise.reject(e))) : await hub.snapshot(f.id);
-          return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
         } catch (e) {
           if (!/not on the board/.test((e as Error).message)) throw e;
           // the frame went missing on the board (lost in a screen hand-off): look where it was, and put it back
           const png = await hub.snapshot(f.id, { x: f.x, y: f.y, w: f.w, h: f.h });
           await send([frameOp(f)]).catch(() => {});
-          return { content: [{ type: "image", data: png, mimeType: "image/png" }, { type: "text", text: MARK_HINT }] };
+          return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
         }
-      }),
-  );
-
-  server.registerTool(
-    "board_mark",
-    {
-      description:
-        "Mark the student's own writing like a teacher with a red pen, right where it is: circle a mistake, underline a step worth a second look, strike out what is wrong, tick what is right. Boxes are fractions (0–1) of the image your last board_snapshot returned: [left, top, right, bottom]. Give a mistake a short numbered label (\"1: 1/0.2 = 5\"): the number goes at the mark, the label in the margin beside the work, so nothing is written over the student's text. Say more, with what to revise, in board_annotate (its notes go beside the work).",
-      inputSchema: {
-        frameId: z.string().optional().describe("The frame (or \"work\") you looked at; default: your last snapshot"),
-        marks: z
-          .array(
-            z.object({
-              box: z.array(z.number().min(0).max(1)).length(4).describe("[left, top, right, bottom] as fractions of the snapshot image"),
-              kind: z.enum(["circle", "underline", "strike", "tick", "cross"]),
-              label: z.string().max(60).optional().describe("A few words next to the mark, e.g. \"1: sign\""),
-              color: z.enum(["red", "green", "orange", "blue"]).optional().describe("Default red (green for tick)"),
-            }),
-          )
-          .min(1)
-          .max(12),
-      },
-    },
-    ({ frameId, marks }) =>
-      guarded(async () => {
-        const key = frameId ?? hub.lastShot;
-        const b = key ? hub.shots.get(key) : undefined;
-        if (!key || !b) throw new Error("Look at the work first with board_snapshot: marks are placed on the image it returns.");
-        // what is already on the board there, so labels go beside it, not over it
-        const ink = hub
-          .scene()
-          .elements.filter((e) => !e.isDeleted && e.type !== "frame")
-          .map((e) => ({ x: Number(e.x), y: Number(e.y), w: Number(e.width), h: Number(e.height), own: !(e.customData as { tutor?: boolean } | undefined)?.tutor && e.type === "freedraw" }))
-          .filter((o) => [o.x, o.y, o.w, o.h].every(Number.isFinite) && o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.h && o.y + o.h > b.y);
-        const skeleton = marksSkeleton(marks, b, ink);
-        // marks on a task with a work frame span both frames: they belong to neither (a frame would clip them)
-        const frame = key !== "work" && L.get(key) && !L.workOf(key) ? key : null;
-        await send([{ op: "elements", frameId: frame, skeleton }]);
-        return ok(`${marks.length} mark${marks.length > 1 ? "s" : ""} on the work`);
       }),
   );
 
@@ -538,7 +408,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "board_annotate",
     {
       description:
-        "Give feedback on a task frame: short notes appear in a feedback frame beside it. Use red for errors, green for what is right, orange for hints.",
+        "Give feedback on a task frame: short notes appear in a feedback frame right of the student's work. Use red for errors, green for what is right, orange for hints. Put all notes of one check in one call: they replace the notes of the previous check.",
       inputSchema: {
         frameId: z.string().describe("The task frame being commented on"),
         notes: z.array(z.object({ text: z.string(), color: z.enum(["red", "green", "orange", "blue", "black"]).optional() })),
@@ -550,7 +420,9 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (!task) throw new Error(`Unknown frame "${frameId}"`);
         const isNew = !L.all().some((f) => f.kind === "feedback" && f.forTask === frameId);
         const fb = L.feedbackFor(frameId);
-        const ops: BoardOp[] = isNew ? [frameOp(fb)] : [];
+        // a new check: its notes replace the last check's (the student fixed the work and pressed Check again)
+        if (!isNew) L.reset(fb.id);
+        const ops: BoardOp[] = isNew ? [frameOp(fb)] : [{ op: "clear", frameId: fb.id }];
         const skeleton = notes.map((n) => {
           const box = textBox(n.text, 24, fb.w - 80);
           L.newRow(fb.id);

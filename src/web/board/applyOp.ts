@@ -86,7 +86,9 @@ export async function applyOps(scene: Scene, ops: BoardOp[], deps: ApplyDeps): P
         elements = elements.map((e) => (e.frameId === op.frameId ? { ...e, isDeleted: true } : e));
         break;
       case "shift":
-        elements = elements.map((e) => (!e.isDeleted && e.y >= op.fromY ? { ...e, y: e.y + op.dy } : e));
+        elements = elements.map((e) =>
+          !e.isDeleted && e.y >= op.fromY && (op.minX === undefined || e.x >= op.minX) && (op.maxX === undefined || e.x < op.maxX) ? { ...e, y: e.y + op.dy } : e,
+        );
         break;
       case "load": {
         // the loaded scene replaces the board: one copy of each element. (Kept as a deleted copy next to the loaded

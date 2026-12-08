@@ -52,7 +52,7 @@ describe("board MCP tools", () => {
   it("lists the tools", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["board_annotate", "board_clear", "board_mark", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_table", "board_text", "cards_add", "materials_list", "materials_read", "ask_choice", "task_part_done"].sort(),
+      ["board_annotate", "board_clear", "board_math", "board_mermaid", "board_new_frame", "board_plot", "board_shapes", "board_slide", "board_snapshot", "board_table", "board_text", "cards_add", "materials_list", "materials_read", "ask_choice", "task_part_done"].sort(),
     );
   });
 
@@ -111,7 +111,7 @@ describe("board MCP tools", () => {
     );
     await call(client, "board_snapshot", {});
     expect(regions[0]).toEqual(hub.layout.taskBox("f1"));
-    expect((regions[0] as { x: number }).x).toBeLessThan(0); // the work frame is on the left
+    expect((regions[0] as { h: number }).h).toBeGreaterThan(hub.layout.get("f1")!.h); // the work frame is under it
   });
 
   it("board_snapshot returns the png as image content", async () => {
@@ -140,33 +140,6 @@ describe("board MCP tools", () => {
     expect(r.content[0]).toMatchObject({ type: "image", data: "UkVHSU9O" });
     expect(reqs[1]).toMatchObject({ x: expect.any(Number), w: expect.any(Number) });
     expect(browser.ops.some((o) => o.op === "frame")).toBe(true);
-  });
-
-  it("board_mark puts a teacher's marks on the student's work, where the snapshot showed it", async () => {
-    await call(client, "board_new_frame", { kind: "task", title: "Task 1" });
-    const before = await call(client, "board_mark", { marks: [{ box: [0.1, 0.2, 0.3, 0.4], kind: "circle" }] });
-    expect(before.isError).toBe(true); // it has to look first
-    await call(client, "board_snapshot", {});
-    browser.ops = [];
-    const r = await call(client, "board_mark", {
-      marks: [
-        { box: [0.1, 0.2, 0.3, 0.4], kind: "circle", label: "1: 1/0.2 = 5" },
-        { box: [0.5, 0.6, 0.9, 0.7], kind: "underline", color: "orange" },
-        { box: [0.5, 0.8, 0.6, 0.9], kind: "tick", color: "green" },
-      ],
-    });
-    expect(r.isError).toBeFalsy();
-    const op = browser.ops.find((o) => o.op === "elements");
-    expect(op && op.op === "elements" && op.frameId).toBe(null); // the task and its work frame: in neither
-    const sk = (op && op.op === "elements" ? op.skeleton : []) as { type: string; x: number; y: number; width?: number; text?: string; strokeColor?: string }[];
-    const ring = sk.find((e) => e.type === "ellipse")!;
-    // box 100..300 × 100..200 on the board, with a margin
-    expect(ring.x).toBeLessThan(100);
-    expect(ring.x + ring.width!).toBeGreaterThan(300);
-    expect(ring.strokeColor).toBe("#e03131");
-    expect(sk.find((e) => e.type === "text" && e.text?.includes("1/0.2"))!.x).toBeGreaterThan(300);
-    expect(sk.some((e) => e.type === "line" && e.strokeColor === "#f08c00")).toBe(true);
-    expect(sk.some((e) => e.type === "text" && e.text === "✓")).toBe(true);
   });
 
   it("a task's statement and parts stand at the top of its frame", async () => {

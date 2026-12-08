@@ -13,7 +13,8 @@ export type BoardOp =
   /** Move the camera to a frame; `alsoShow`: keep that frame in view too when both fit at a size good for writing. */
   | { op: "focus"; frameId: string; alsoShow?: string }
   /** Move everything at or below fromY down by dy (an earlier frame grew). */
-  | { op: "shift"; fromY: number; dy: number }
+  /** Move down what is at or below fromY (only what starts at x ≥ minX / x < maxX, when given: one column). */
+  | { op: "shift"; fromY: number; dy: number; minX?: number; maxX?: number }
   /** Put a saved scene on the board (continuing a saved practice). */
   | { op: "load"; elements: unknown[]; files: Record<string, unknown> }
   | { op: "clear"; frameId: string };
@@ -60,7 +61,7 @@ export const DEPTHS: { id: Depth; label: string; hint: string }[] = [
   { id: "standard", label: "Standard", hint: "everything the course expects" },
   { id: "deep", label: "Deep", hint: "every detail, harder problems, until it's solid" },
 ];
-/** The title of a task's work frame (where the student writes, left of the task). */
+/** The title of a task's work frame (where the student writes, under the task's statement). */
 export const WORK_TITLE = "Your work";
 export type SessionRequest = { topics: string[]; depth: Depth };
 

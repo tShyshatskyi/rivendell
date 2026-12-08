@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FrameLayout, FLOW_W, GAP, WRITE_SPACE } from "../src/server/layout";
+import { FrameLayout, FLOW_W, GAP, SIDE_X, SPLIT, WRITE_SPACE } from "../src/server/layout";
 
 describe("FrameLayout (top to bottom, sized by content)", () => {
   it("stacks frames top to bottom, each sized to what it holds", () => {
@@ -26,27 +26,35 @@ describe("FrameLayout (top to bottom, sized by content)", () => {
     expect(f.w).toBe(40 + 600 + 40 + 600 + 40);
   });
 
-  it("gives a task a work frame on its left, on its row, with room to write", () => {
+  it("puts a task in the column right of the notes, beside the newest note, its work frame right under it", () => {
     const l = new FrameLayout();
+    const ex = l.newFrame("explain", "Idea");
+    l.place(ex.id, 600, 300);
     const t = l.newFrame("task", "Try it");
     l.place(t.id, 500, 60);
     const w = l.workOf(t.id)!;
-    expect(w).toMatchObject({ kind: "space", title: "Your work", y: t.y });
-    expect(w.x + w.w + GAP).toBe(t.x);
+    expect(t).toMatchObject({ x: SIDE_X, y: ex.y });
+    expect(w).toMatchObject({ kind: "space", title: "Your work", x: t.x });
+    expect(w.y).toBe(t.y + t.h + 40);
     expect(w.h).toBeGreaterThanOrEqual(WRITE_SPACE);
     expect(t.w).toBeGreaterThanOrEqual(1100);
     // the task frame keeps only a little room: the writing is in the work frame
     expect(t.h).toBeLessThan(40 + 60 + 40 + WRITE_SPACE);
-    expect(l.taskBox(t.id)).toEqual({ x: w.x, y: t.y, w: t.x + t.w - w.x, h: Math.max(t.h, w.h) });
+    expect(l.taskBox(t.id)).toEqual({ x: t.x, y: t.y, w: Math.max(t.w, w.w), h: w.y + w.h - t.y });
+    // the notes go on in their own column, not below the task
+    expect(l.newFrame("explain", "Next").y).toBe(ex.y + ex.h + GAP);
   });
 
-  it("the tutor adding to a task frame never moves the student's work frame beside it", () => {
+  it("keeps the work frame right under the statement as the tutor adds to the task, and the notes stay put", () => {
     const l = new FrameLayout();
+    const ex = l.newFrame("explain", "Idea");
     const t = l.newFrame("task", "Try it");
     const w = l.workOf(t.id)!;
-    const at = { x: w.x, y: w.y };
+    l.takeShifts();
     for (let i = 0; i < 8; i++) l.place(t.id, 1000, 200);
-    expect({ x: w.x, y: w.y }).toEqual(at);
+    expect(w.y).toBe(t.y + t.h + 40);
+    expect(ex.y).toBe(0);
+    expect(l.takeShifts().every((s) => s.minX === SPLIT)).toBe(true);
   });
 
   it("pushes the frames below down when an earlier frame grows, and says so", () => {
@@ -58,28 +66,41 @@ describe("FrameLayout (top to bottom, sized by content)", () => {
     l.takeShifts();
     l.place(a.id, 1300, 400); // new row in A: A grows by 440
     expect(b.y).toBe(bY + 440);
-    expect(l.takeShifts()).toEqual([{ op: "shift", fromY: bY, dy: 440 }]);
+    expect(l.takeShifts()).toEqual([{ op: "shift", fromY: bY, dy: 440, maxX: SPLIT }]);
     expect(l.takeShifts()).toEqual([]);
     expect(l.newFrame("explain", "C").y).toBe(b.y + b.h + GAP);
   });
 
-  it("puts a task's feedback left of its work frame; a tall feedback pushes the next frames down", () => {
+  it("puts a task's feedback right of its work frame; a tall feedback pushes the next task down", () => {
     const l = new FrameLayout();
     const t = l.newFrame("task", "Try it");
     l.place(t.id, 500, 60);
     const fb = l.feedbackFor(t.id);
     const w = l.workOf(t.id)!;
-    expect(fb.y).toBe(t.y);
-    for (let i = 0; i < 6; i++) l.place(fb.id, 300, 40);
-    expect(fb.x + fb.w).toBeLessThanOrEqual(w.x - GAP / 2);
+    expect(fb.y).toBe(w.y);
+    expect(fb.x).toBe(Math.max(t.x + t.w, w.x + w.w) + GAP);
     expect(l.feedbackFor(t.id).id).toBe(fb.id);
-    const next = l.newFrame("explain", "Next");
-    expect(next.y).toBe(t.y + Math.max(t.h, fb.h, w.h) + GAP);
+    const next = l.newFrame("task", "Next");
+    expect(next.y).toBe(w.y + Math.max(w.h, fb.h) + GAP);
     l.takeShifts();
     const before = next.y;
-    for (let i = 0; i < 12; i++) l.place(fb.id, 800, 100);
+    for (let i = 0; i < 30; i++) l.place(fb.id, 600, 100);
     expect(next.y).toBe(fb.y + fb.h + GAP);
-    expect(l.takeShifts()).toEqual([{ op: "shift", fromY: before, dy: next.y - before }]);
+    expect(l.takeShifts()).toEqual([{ op: "shift", fromY: before, dy: next.y - before, minX: SPLIT }]);
+  });
+
+  it("grows a frame to cover what was drawn in it bigger than planned", () => {
+    const l = new FrameLayout();
+    const a = l.newFrame("explain", "A");
+    l.place(a.id, 300, 100);
+    const b = l.newFrame("explain", "B");
+    const bY = b.y;
+    const grew = l.studentWork([{ id: "t", type: "text", x: a.x + 40, y: a.y + 40, width: 1200, height: 300, frameId: a.id, customData: { tutor: true } }]);
+    expect(grew).toBe(true);
+    expect(a.w).toBeGreaterThanOrEqual(40 + 1200 + 40);
+    expect(a.h).toBeGreaterThanOrEqual(40 + 300 + 40);
+    expect(b.y).toBeGreaterThan(bY);
+    expect(l.studentWork([{ id: "t", type: "text", x: a.x + 40, y: a.y + 40, width: 1200, height: 300, frameId: a.id, customData: { tutor: true } }])).toBe(false);
   });
 
   it("continues below frames it is given (a resumed lesson) without reusing their ids", () => {
@@ -126,11 +147,11 @@ describe("my space beside the frame you are on", () => {
     expect(fb.y).toBe(s.y);
   });
 
-  it("moves down with its row, and the next frame goes below the row", () => {
+  it("moves down with its row, and the next note goes below the row", () => {
     const L = new FrameLayout();
     const a = L.newFrame("explain", "A");
     const s = L.spaceFor(a.id);
-    const b = L.newFrame("task", "B");
+    const b = L.newFrame("explain", "B");
     expect(b.y).toBeGreaterThanOrEqual(Math.max(a.y + a.h, s.y + s.h) + GAP);
     for (let i = 0; i < 10; i++) L.place(a.id, 600, 200);
     expect(b.y).toBeGreaterThanOrEqual(Math.max(a.y + a.h, s.y + s.h) + GAP);

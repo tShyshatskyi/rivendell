@@ -66,8 +66,6 @@ export class BoardHub {
     this.answers.clear();
     this.history = [];
     this.workRegion = null;
-    this.shots.clear();
-    this.lastShot = null;
   }
   private send: ((m: ServerMsg) => void) | null = null;
   private pending = new Map<string, Pending>();
@@ -150,26 +148,15 @@ export class BoardHub {
     this.onApplied?.(ops);
   }
 
-  /** For each frame (or "work") last seen with board_snapshot: the board area its image showed. */
-  readonly shots = new Map<string, Region>();
-  /** The frame (or "work") the tutor last looked at: board_mark places marks on that image. */
-  lastShot: string | null = null;
-  private shotKeys = new Map<string, string>();
 
   async snapshot(frameId: string, region?: Region): Promise<string> {
     return this.request((reqId) => {
-      this.shotKeys.set(reqId, frameId);
       return { t: "snapshot_req", reqId, frameId, ...(region ? { region } : {}) };
     });
   }
 
   receive(m: ClientMsg): void {
     if (m.t !== "board_ack" && m.t !== "snapshot") return;
-    if (m.t === "snapshot") {
-      const key = this.shotKeys.get(m.reqId);
-      this.shotKeys.delete(m.reqId);
-      if (key && m.bounds) this.shots.set(key, m.bounds);
-    }
     const p = this.pending.get(m.reqId);
     if (!p) return;
     this.pending.delete(m.reqId);
