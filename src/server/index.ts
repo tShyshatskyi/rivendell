@@ -296,6 +296,8 @@ export async function startServer(
   /** The last few lessons, so a board saved just as a new lesson starts still reaches its own lesson. */
   const recentRecorders: SessionRecorder[] = [];
   let lessonMsg: Extract<ServerMsg, { t: "lesson" }> | null = null;
+  /** The syllabus class the open lesson goes over, if it does (its brief is saved there). */
+  let lessonClass: { slug: string; id: string } | null = null;
   const beat = () =>
     presence.beat(Date.now(), lessonMsg ? { course: lessonMsg.course, topic: lessonMsg.topic, sessionId: lessonMsg.sessionId } : null, {
       url: remoteHost ? `https://${remoteHost}` : null,
@@ -320,7 +322,8 @@ export async function startServer(
       mcpUrl,
       systemPrompt: loadCuratorPrompt(),
       additionalDirectories: [materialsDir],
-      model: readTutorSettings(libraryRoot()).model,
+      // skimming file titles and headings needs no big model
+      model: "sonnet",
     });
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[course agent] ${l}`));
     let lastError: string | undefined;
@@ -415,10 +418,12 @@ export async function startServer(
       title: klass.title,
       when: klass.when,
       brief: klass.brief,
+      stale: klass.briefStale,
       sources: klass.sources,
       readings: klass.readings,
       outline: classOutline(libCourse!.classes!, klass.id),
     };
+    lessonClass = klass ? { slug, id: klass.id } : null;
     let resumeText: string | null = null;
     if (saved) {
       chatLog = [...saved.chat];
@@ -1082,6 +1087,7 @@ export async function startServer(
               send(entMsg);
             }
           },
+          () => lessonClass,
         );
       });
     if (u.pathname.startsWith("/mcp-course/")) {

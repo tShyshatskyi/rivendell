@@ -28,7 +28,9 @@ export type Topic = {
 /**
  * One class of the syllabus (usually a week: its lecture and its seminar), from the course agent. A lesson on a class
  * is built on exactly what was taught there: `brief` says what the lecture and the seminar covered, in the lecturer's
- * symbols, with their assumptions, examples and problem types.
+ * symbols, with their assumptions, examples and problem types. The tutor writes it in the first lesson on the class
+ * (it reads the slides then anyway), so no extra reading is paid for; `briefStale` lists the class's files that are
+ * new or changed since, which the next lesson reads to bring the brief up to date.
  */
 export type CourseClass = {
   id: string;
@@ -44,6 +46,7 @@ export type CourseClass = {
   /** Textbook chapters set as reading: background, not the content of the class. */
   readings?: string[];
   brief?: string;
+  briefStale?: string[];
 };
 
 export type TopicLevel = "introduced" | "practised" | "mastered";
@@ -250,27 +253,59 @@ export function renameTopic(slug: string, id: string, title: string): "ok" | "mi
   return "ok";
 }
 
-export type ProposedClass = Omit<CourseClass, "id">;
+export type ProposedClass = Omit<CourseClass, "id" | "brief" | "briefStale">;
 
 /**
- * Replaces the course's classes with the agent's list. A class keeps its id when its title stays (so a lesson
- * started on it still finds it); topic titles that the course doesn't have are dropped.
+ * Replaces the course's classes with the agent's list. A class keeps its id and brief when its title stays (so a
+ * lesson started on it still finds it); a file it gained since its brief was written is marked for the next lesson
+ * to read. Topic titles that the course doesn't have are dropped.
  */
 export function setClasses(slug: string, proposed: ProposedClass[]): CourseClass[] {
   const c = readCourse(slug);
   if (!c) throw new Error("no such course");
   const known = new Map(c.topics.map((t) => [t.title.toLowerCase(), t.title]));
-  const byTitle = new Map((c.classes ?? []).map((k) => [k.title.toLowerCase(), k.id]));
-  const classes: CourseClass[] = proposed.map((p) => ({
-    ...p,
-    id: byTitle.get(p.title.trim().toLowerCase()) ?? randomBytes(4).toString("hex"),
-    title: p.title.trim().slice(0, 200),
-    summary: p.summary.trim().slice(0, 300),
-    topics: p.topics.map((t) => known.get(t.trim().toLowerCase())).filter((t): t is string => !!t),
-    ...(p.brief ? { brief: p.brief.trim().slice(0, 8000) } : {}),
-  }));
+  const old = new Map((c.classes ?? []).map((k) => [k.title.toLowerCase(), k]));
+  const classes: CourseClass[] = proposed.map((p) => {
+    const was = old.get(p.title.trim().toLowerCase());
+    const gained = was?.brief ? p.sources.filter((s) => !was.sources.includes(s)) : [];
+    const stale = [...new Set([...(was?.briefStale ?? []), ...gained])];
+    return {
+      title: p.title.trim().slice(0, 200),
+      ...(p.when ? { when: p.when } : {}),
+      summary: p.summary.trim().slice(0, 300),
+      topics: p.topics.map((t) => known.get(t.trim().toLowerCase())).filter((t): t is string => !!t),
+      sources: p.sources,
+      ...(p.readings?.length ? { readings: p.readings } : {}),
+      id: was?.id ?? randomBytes(4).toString("hex"),
+      ...(was?.brief ? { brief: was.brief } : {}),
+      ...(stale.length ? { briefStale: stale } : {}),
+    };
+  });
   writeCourse(slug, { ...c, classes });
   return classes;
+}
+
+/** Files changed on disk: a class whose brief was written from one of them gets it marked for the next lesson. */
+export function markClassFilesChanged(slug: string, paths: readonly string[]): void {
+  const c = readCourse(slug);
+  if (!c?.classes?.length || !paths.length) return;
+  let touched = false;
+  const classes = c.classes.map((k) => {
+    const hit = k.brief ? paths.filter((p) => k.sources.includes(p)) : [];
+    if (!hit.length) return k;
+    touched = true;
+    return { ...k, briefStale: [...new Set([...(k.briefStale ?? []), ...hit])] };
+  });
+  if (touched) writeCourse(slug, { ...c, classes });
+}
+
+/** The tutor's brief of a class, written in a lesson on it; it covers every file the class has now. */
+export function saveClassBrief(slug: string, id: string, brief: string): boolean {
+  const c = readCourse(slug);
+  const k = c?.classes?.find((x) => x.id === id);
+  if (!c || !k) return false;
+  writeCourse(slug, { ...c, classes: c.classes!.map((x) => (x.id === id ? { ...x, brief: brief.trim().slice(0, 8000), briefStale: undefined } : x)) });
+  return true;
 }
 
 /** The course in one line per class: what the tutor knows of the rest of the course in a lesson on one class. */

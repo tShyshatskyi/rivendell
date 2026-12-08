@@ -178,7 +178,6 @@ export function CoursePage(props: {
                             · {started}/{mine.length} topics started
                           </span>
                         )}
-                        {!k.brief && " · not taught yet"}
                       </span>
                     </span>
                     <span className="topic-meta">{count(k.title) ? `${count(k.title)}×` : ""}</span>

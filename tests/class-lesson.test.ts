@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rv-class-"));
-const { addTopic, classOutline, readCourse, renameTopic, setClasses, upsertCourse } = await import("../src/server/courses");
+const { addTopic, classOutline, markClassFilesChanged, readCourse, renameTopic, saveClassBrief, setClasses, upsertCourse } = await import("../src/server/courses");
 const { resumePrompt, startPrompt } = await import("../src/server/tutor/messages");
 const { sessionRequestOk } = await import("../src/server/plan");
 
@@ -16,13 +16,29 @@ describe("the classes of a course", () => {
   it("keep a class's id while its title stays, and follow a renamed topic", () => {
     const [a] = setClasses("micro", [{ title: "Weeks 1-3: Recap", summary: "Micro 1 recap", topics: ["costs of production"], sources: [] }]);
     const [b, c] = setClasses("micro", [
-      { title: "Weeks 1-3: Recap", summary: "Micro 1 recap", topics: ["Costs of production"], sources: [], brief: "Notation: ATC, AVC, AFC, MC" },
+      { title: "Weeks 1-3: Recap", summary: "Micro 1 recap", topics: ["Costs of production"], sources: [] },
       { title: "Week 4: Monopoly", summary: "market power", topics: ["Monopoly"], sources: [] },
     ]);
     expect(b.id).toBe(a.id);
     expect(c.id).not.toBe(a.id);
     renameTopic("micro", costs.id, "Short-run costs");
     expect(readCourse("micro")!.classes![0].topics).toEqual(["Short-run costs"]);
+  });
+
+  it("keep the tutor's brief, and mark files it missed for the next lesson", () => {
+    const id = readCourse("micro")!.classes![1].id;
+    expect(saveClassBrief("micro", id, "Covered: slides 3-20.")).toBe(true);
+    const base = { title: "Week 4: Monopoly", summary: "market power", topics: ["Monopoly"], sources: ["L2.pdf"] };
+    const recap = { title: "Weeks 1-3: Recap", summary: "Micro 1 recap", topics: ["Short-run costs"], sources: [] };
+    setClasses("micro", [recap, base]);
+    markClassFilesChanged("micro", ["L2.pdf", "other.pdf"]);
+    setClasses("micro", [recap, { ...base, sources: ["L2.pdf", "Seminar 4.pdf"] }]);
+    const k = readCourse("micro")!.classes![1];
+    expect(k).toMatchObject({ id, brief: "Covered: slides 3-20.", briefStale: ["L2.pdf", "Seminar 4.pdf"] });
+    // a class with no brief has nothing to go stale
+    expect(readCourse("micro")!.classes![0].briefStale).toBeUndefined();
+    saveClassBrief("micro", id, "Covered: slides 3-20, seminar 4.");
+    expect(readCourse("micro")!.classes![1].briefStale).toBeUndefined();
   });
 
   it("the outline marks the class being taught", () => {
@@ -54,6 +70,10 @@ describe("a lesson on a class", () => {
     const p = resumePrompt({ topic: "Week 4: Monopoly", when: "8 Dec", transcript: "", frames: [], course: "ECON201", cls });
     expect(p).toContain("Covered: slides 3-20, MR = MC.");
     expect(p).toContain("open the lecturer's slides");
+    expect(resumePrompt({ topic: "x", when: "8 Dec", transcript: "", frames: [], cls: { ...cls, stale: ["Seminar 4.pdf"] } })).toContain(
+      "new or changed since the brief: Seminar 4.pdf",
+    );
+    expect(startPrompt("x", "ECON201", undefined, [], "standard", { ...cls, brief: undefined })).toContain("class_save_brief before plan_set");
   });
 
   it("the start request may name a class", () => {

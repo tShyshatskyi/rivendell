@@ -72,15 +72,13 @@ describe("checking a course's materials", () => {
       });
       const set = await call(c, "course_set_classes", {
         classes: [
-          { title: "Week 1: Aggregate demand", when: "Week 1", summary: "AD and its parts", topics: ["aggregate demand", "Not a topic"], sources: ["03 Week 1/Lecture 1 aggregate demand.md", "made/up.pdf"], brief: "Covered: slides 1-9, AD = C + I + G." },
+          { title: "Week 1: Aggregate demand", when: "Week 1", summary: "AD and its parts", topics: ["aggregate demand", "Not a topic"], sources: ["03 Week 1/Lecture 1 aggregate demand.md", "made/up.pdf"] },
           { title: "Week 2: IS curve", summary: "goods market", topics: [], sources: [] },
         ],
       });
       expect(set.content[0].text).toContain("No known topic in: Week 2: IS curve");
-      expect(set.content[0].text).toContain("Without a brief: Week 2: IS curve");
-      // sent again without a brief, a class keeps the one it had
-      await call(c, "course_set_classes", { classes: [{ title: "Week 1: Aggregate demand", summary: "AD and its parts", topics: ["Aggregate demand"], sources: [] }] });
-      expect((await call(c, "course_classes")).content[0].text).toContain("brief: 36 chars");
+      await call(c, "course_set_classes", { classes: [{ title: "Week 1: Aggregate demand", when: "Week 1", summary: "AD and its parts", topics: ["Aggregate demand"], sources: ["03 Week 1/Lecture 1 aggregate demand.md"] }] });
+      expect((await call(c, "course_classes")).content[0].text).toContain("brief: none");
       await call(c, "course_finish", { summary: "New: syllabus and lecture 1 on aggregate demand. Added the topic Aggregate demand." });
     };
     expect((await post(`/api/library/courses/${slug}/materials`, {})).status).toBe(202);
@@ -93,7 +91,7 @@ describe("checking a course's materials", () => {
     expect(course.topics.map((t: { title: string }) => t.title)).toEqual(["Aggregate demand", "My question about money"]);
     expect(course.topics[0].sources).toEqual(["03 Week 1/Lecture 1 aggregate demand.md"]); // invented paths are dropped
     expect(course.classes).toEqual([
-      { id: expect.any(String), title: "Week 1: Aggregate demand", summary: "AD and its parts", topics: ["Aggregate demand"], sources: [], brief: "Covered: slides 1-9, AD = C + I + G." },
+      { id: expect.any(String), title: "Week 1: Aggregate demand", when: "Week 1", summary: "AD and its parts", topics: ["Aggregate demand"], sources: ["03 Week 1/Lecture 1 aggregate demand.md"] },
     ]);
   });
 

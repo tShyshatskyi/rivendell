@@ -2,7 +2,7 @@
 // session (the course page shows them) and they move the course's progress, which grows its Ent.
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { TOPIC_LEVELS, saveSummary, type LessonSummary } from "../courses";
+import { TOPIC_LEVELS, saveClassBrief, saveSummary, type LessonSummary } from "../courses";
 
 type Result = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -12,7 +12,23 @@ export function registerLessonTools(
   current: () => { slug: string; id: string } | null,
   /** Called after a summary is saved (the course's progress may have changed). */
   onSaved: (slug: string) => void,
+  /** The syllabus class this lesson goes over, if it does. */
+  currentClass: () => { slug: string; id: string } | null = () => null,
 ): void {
+  server.registerTool(
+    "class_save_brief",
+    {
+      description:
+        "In a lesson on a class: save what the class covered, once you have read its lecture slides and seminar sheet (and whenever you read files of it that the brief missed). Later lessons on this class start from it instead of reading everything again. At most ~600 words, Markdown, in these parts: Covered (the lecture in its order, with slide numbers), Notation (every symbol and curve label as the slides write it), Assumptions (the lecturer's setup), Examples (the lecturer's own cases and numbers), Seminar problems (each problem type in one line, with its data and what it asks), Not covered (what the readings have but the slides don't).",
+      inputSchema: { brief: z.string().min(50).max(8000) },
+    },
+    ({ brief }): Result => {
+      const k = currentClass();
+      if (!k) return { isError: true, content: [{ type: "text", text: "This lesson is not on a class of the syllabus." }] };
+      if (!saveClassBrief(k.slug, k.id, brief)) return { isError: true, content: [{ type: "text", text: "Couldn't save: the class is gone." }] };
+      return { content: [{ type: "text", text: "Saved. Later lessons on this class start from it." }] };
+    },
+  );
   server.registerTool(
     "lesson_summary",
     {

@@ -120,14 +120,18 @@ export function startPrompt(
 }
 
 /** One class of the syllabus as the tutor gets it: its brief and files, and the course around it in one line per class. */
-export type ClassContext = { title: string; when?: string; brief?: string; sources: string[]; readings?: string[]; outline: string };
+export type ClassContext = { title: string; when?: string; brief?: string; stale?: string[]; sources: string[]; readings?: string[]; outline: string };
 
 export function classText(c: ClassContext): string {
   return [
     `This lesson is on the class "${c.title}"${c.when ? ` (${c.when})` : ""}. Teach what this class taught, the way it was taught: ` +
       `its content in its order, the lecturer's symbols, assumptions and examples, and tasks like its seminar problems with new ` +
       `numbers and one step harder. Earlier classes are known ground: build on them. Later classes are not taught yet: don't use them.`,
-    c.brief ? `What the class covered (from its slides and seminar):\n${c.brief}` : `This class has no brief yet: read its lecture slides and seminar sheet first.`,
+    c.brief
+      ? `What the class covered (your brief from an earlier lesson on it):\n${c.brief}` +
+        (c.stale?.length ? `\n\nThese files of the class are new or changed since the brief: ${c.stale.join("; ")}. Read them, then save the updated brief with class_save_brief.` : "")
+      : `This class has no brief yet. Read its lecture slides through (15 pages per call) and its seminar sheet, then save what it covered with ` +
+        `class_save_brief before plan_set, so later lessons on it don't read everything again.`,
     `Its files: ${c.sources.join("; ") || "none"}.` + (c.readings?.length ? ` Background reading (not the class's content): ${c.readings.join("; ")}.` : ""),
     `The course, class by class (▶ = this one):\n${c.outline}`,
   ].join("\n\n");

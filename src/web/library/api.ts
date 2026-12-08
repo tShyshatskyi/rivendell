@@ -8,7 +8,7 @@ export type Library = { courses: CourseSummary[]; stats: HomeStats; active: { co
 export type Topic = { id: string; title: string; created: string; note?: string; sources?: string[]; level?: "introduced" | "practised" | "mastered"; weak?: string[]; studied?: string };
 export type LessonSummary = { notes: string; topics: { title: string; level: "introduced" | "practised" | "mastered"; weak?: string[] }[]; notCovered?: string[]; at: string };
 export type SessionMeta = { id: string; course: string; topic: string; started: string; updated: string; messages: number; checks: number; correct: number; hasBoard: boolean; pausedMs?: number };
-export type CourseClass = { id: string; title: string; when?: string; summary: string; topics: string[]; sources: string[]; readings?: string[]; brief?: string };
+export type CourseClass = { id: string; title: string; when?: string; summary: string; topics: string[]; sources: string[]; readings?: string[]; brief?: string; briefStale?: string[] };
 export type CourseDetail = { slug: string; title: string; kseCourse?: string; topics: Topic[]; classes?: CourseClass[]; sessions: SessionMeta[] };
 export type Practice = { meta: SessionMeta; chat: ChatEvent[]; board: { elements?: unknown[]; files?: Record<string, unknown> } | null; plan: LessonPlan | null; summary?: LessonSummary | null };
 

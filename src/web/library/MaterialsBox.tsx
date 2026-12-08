@@ -135,9 +135,8 @@ export function MaterialsBox(props: {
       {running && (
         <p className="materials-running">
           <span className="spinner" aria-hidden />{" "}
-          {p?.firstCheck || p?.noClasses
-            ? "The course agent is reading the syllabus, every lecture and seminar, and writing what each class covered. This takes 10–30 minutes; you can keep studying meanwhile."
-            : "The course agent is reading the new files and updating the topics and classes. This usually takes 1–3 minutes; you can keep studying meanwhile."}
+          The course agent is skimming the {p?.firstCheck || p?.noClasses ? "syllabus and the week folders" : "new files"} and updating the classes and topics. This usually
+          takes 1–3 minutes; you can keep studying meanwhile.
         </p>
       )}
       {!running && st?.check?.state === "done" && st.check.summary && (
