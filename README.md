@@ -123,31 +123,27 @@ and you'll find it asleep. Each course has its own Ent, and it grows as you lear
 
 ## Install
 
-You need:
+You need a Claude plan (Pro or Max): the tutor runs on it.
 
-- **Node.js 20 or newer**: <https://nodejs.org>
-- **Claude Code**, installed and signed in: `npm install -g @anthropic-ai/claude-code`, then run `claude` once in a
-  terminal and log in. Lessons use your own Claude plan.
-- **Chrome or Edge** (other modern browsers work too).
+**On Windows**
 
-Then:
+1. **Code → Download ZIP** at the top of this page, and unzip it (into *Documents*, say).
+2. Double-click **`Rivendell.cmd`** in that folder.
 
-1. Get the code: **Code → Download ZIP** at the top of this page (and unzip it), or
-   `git clone https://github.com/tShyshatskyi/rivendell.git`.
-2. In the project folder, run:
+That's all. If Node.js is missing, it offers to install it (say yes, then double-click again). It installs the rest
+by itself, opens Rivendell in the browser and puts a **Rivendell** shortcut on your desktop and in the Start menu
+for next time. The first time, a short setup in the browser signs you in to Claude and asks where to keep your
+courses; you don't need to install Claude Code separately. Keep the black window open while you study; close it to
+stop. (Deleted the shortcut? Run `scripts\make-shortcuts.ps1` to get it back.)
 
-   ```
-   npm install
-   npm run build
-   npm start
-   ```
+**On macOS or Linux**
 
-3. Open <http://127.0.0.1:4646>. Then follow the [step-by-step guide](#step-by-step-guide).
+1. Install **Node.js 20 or newer** (<https://nodejs.org>) and get the code (Download ZIP, or
+   `git clone https://github.com/tShyshatskyi/rivendell.git`).
+2. In the project folder run `npm install`, `npm run build` and `npm start`, then open <http://127.0.0.1:4646>.
+3. The setup shows the command that signs you in to Claude; run it in a terminal.
 
-**On Windows** you can skip the terminal: double-click **`Rivendell.cmd`**. It installs what is missing, builds,
-starts Rivendell and opens the browser, or just opens it if Rivendell is already running. Close its window to stop.
-The first time, it also puts a **Rivendell** shortcut with the app's icon on your desktop and in the Start menu, so
-from then on you start it from there. (Deleted it? Run `scripts\make-shortcuts.ps1` to get it back.)
+Then follow the [step-by-step guide](#step-by-step-guide).
 
 ## Step-by-step guide
 
@@ -181,8 +177,16 @@ from then on you start it from there. (Deleted it? Run `scripts\make-shortcuts.p
 ### 1. First start
 
 1. Install Rivendell (see [Install](#install)) and start it: `Rivendell.cmd` on Windows, or `npm start`.
-2. The browser opens <http://127.0.0.1:4646> on **Home**.
-3. The quickest lesson: type a topic in the top bar (*What do you want to learn?*) and press **Start lesson**.
+2. The browser opens <http://127.0.0.1:4646> with a three-step setup:
+   - **Claude**: *Open the sign-in* opens a window where you sign in with your Claude account; the page notices
+     when you're done.
+   - **Your library**: where your courses are kept. *Only on this computer* is simplest. Pick *In Google Drive* if
+     you'll also study on another computer; it finds your Google Drive by itself. On your second computer the setup
+     finds the library the first one made and offers to use it.
+   - **Course slides** (optional): the folder that holds one folder per course. *Choose…* opens the usual folder
+     picker, and the setup says how many courses it found, or that you picked one course's folder instead.
+   You can run it again from **⚙ Settings → Library**.
+3. The quickest lesson: on **Home**, under *A quick lesson on anything*, type a topic and press **Start lesson**.
    It goes into the course **Quick lessons**.
 
 ### 2. Courses and topics
@@ -287,12 +291,14 @@ You can check more than tasks:
 | **I disagree** | You think the tutor is wrong. It looks again and says who is right, and why. |
 | **Next** | On to the next step of the plan. If it was prepared while you worked, it appears at once. |
 
-In the top bar:
+**Check**, **Hint** and **Next** are the big buttons; **My space**, **Explain differently** and **I disagree** sit
+quietly under them.
+
+The top bar shows where you are (*course › topic*); away from the lesson, it takes you back to it. Its buttons:
 
 | Button | What it does |
 |---|---|
-| **⇄** | Chat to the other side (left-handed? keep it on the right). |
-| **▴ Hide top bar** | More room for the board. |
+| **▴** | Hide the top bar: more room for the board. |
 | **⛶** | Full screen. |
 | **⇢** | Continue this lesson on your other computer (step 13). |
 | **⚙** | Settings (step 11). |
@@ -300,7 +306,7 @@ In the top bar:
 ### 7. How deep, planned sessions and the wrap-up
 
 There is **no time limit**. Before each lesson you choose **how deep** to go (on the course page, or next to the topic
-box in the top bar):
+of a quick lesson on Home):
 
 | Depth | What the tutor does |
 |---|---|
@@ -312,8 +318,10 @@ The tutor takes as long as that depth needs and never quietly skips a part: if s
 
 1. On a course page press **Plan a session**.
 2. Tick the topics for this session, and untick what you already know. Press **Start session**.
-3. The tutor makes a plan (warm-up, explanations, practice, wrap-up). It shows above the chat; items are ticked off
-   as you go, and the tutor rebuilds the plan if it turns out wrong for you.
+3. The tutor makes a plan first thing (warm-up, explanations, practice, wrap-up). It shows above the chat; items are
+   ticked off as you go, and the tutor rebuilds the plan if it turns out wrong for you.
+   **Don't need a part?** Untick it in the plan, at the start or any time later, and the tutor leaves it out. Tick it
+   again to put it back. This works in every lesson, not just planned sessions.
 4. **The wrap-up** is short for you: 2–3 quick questions with options. The tutor writes the lesson's summary itself:
    the ideas, the formulas, the graph to remember, a worked example, how far each topic got and your weak spots. You
    find it on the lesson's page (step 9).
@@ -366,9 +374,9 @@ Every lesson is saved by itself: the board, the conversation and the plan.
   is listed: `~/.claude`, and any other you made with `CLAUDE_CONFIG_DIR` (say `~/.claude-acc2`). **Use this one**
   switches; in a lesson, the tutor first finishes its reply, then a fresh tutor on the other account goes on with the
   same board, conversation and plan. Usage limits belong to each account: when the tutor's account reaches its limit,
-  the message about it has **Switch to … and continue** (on the tablet too). Rivendell never signs in for you: to add
-  an account, set `CLAUDE_CONFIG_DIR` to a new folder in a terminal, run `claude` and sign in there. The choice is kept
-  for this computer only.
+  the message about it has **Switch to … and continue** (on the tablet too). **+ Sign in with another account** opens
+  a sign-in window for a further account (kept in its own folder, `~/.claude-2`…); Rivendell never sees your
+  password. The choice is kept for this computer only.
 - **Layout:** the chat side. **This device is the whole app / the board only** (step 12).
 - **Library:** where this computer keeps your library and your course materials (steps 3 and 13).
 - **Other devices:** connect a tablet or laptop, and see or remove the ones you connected (step 12).

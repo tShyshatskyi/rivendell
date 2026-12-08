@@ -1,7 +1,7 @@
 // Rivendell server: serves the app, the board WebSocket, the MCP endpoint, and runs the tutor agent.
 import http from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +29,7 @@ import { BOARD_LIMIT, SessionRecorder, addTopic, courseProgress, readCourseProgr
 import { computeStats } from "./stats";
 import { BEAT_MS, Presence, type HandOver } from "./presence";
 import { currentLibrary, moveDeviceFiles, readPlace, useLibrary, writePlace } from "./place";
+import { findDriveFolders, findSharedLibrary, lookAtMaterials, nextAccountDir, openClaudeSignIn, pickFolder } from "./setup";
 import { FALLBACK_MODELS, isModelId, readTutorSettings, writeTutorSettings, type ModelInfo } from "./tutorSettings";
 import { classifyRequest, detectRemoteHost, isForwarded, type Access } from "./access";
 import { Prefetcher, prefetchEnabled, registerPrepTools, shiftPacket, shownNote, transcriptOf, type Packet, type PrepAgent } from "./prefetch";
@@ -932,6 +933,57 @@ export async function startServer(
         return void json(res, 200, { library: currentLibrary(), copied: r.copied });
       }
       return void json(res, 200, { library: currentLibrary() });
+    }
+    // ---- first start: a short setup in the browser (on the PC itself)
+    if (u.pathname === "/api/setup" && req.method === "GET") {
+      const place = readPlace();
+      const drives = findDriveFolders();
+      const shared = findSharedLibrary(drives);
+      // someone who set up a library or materials before this setup existed has nothing to set up
+      const fresh = !process.env.RIVENDELL_HOME && !place.library && !place.materials && listLibrary().length === 0;
+      // RIVENDELL_SHOW_SETUP=1: live checks show the setup on their temporary library
+      const needed = access === "local" && !place.setupDone && (fresh || process.env.RIVENDELL_SHOW_SETUP === "1");
+      return void json(res, 200, {
+        needed,
+        signedIn: listClaudeAccounts().some((a) => a.signedIn),
+        library: currentLibrary(),
+        drives,
+        sharedLibrary: shared && shared !== currentLibrary() ? shared : null,
+        materials: place.materials ?? null,
+        canPick: process.platform === "win32",
+        computer: presence.name,
+      });
+    }
+    if (u.pathname.startsWith("/api/setup/") && req.method === "POST") {
+      if (access !== "local") return void json(res, 403, { error: "Set up Rivendell on the computer itself." });
+      let body: { purpose?: unknown; path?: unknown; another?: unknown };
+      try {
+        body = (await readJson(req)) as typeof body;
+      } catch {
+        body = {};
+      }
+      if (u.pathname === "/api/setup/done") {
+        writePlace({ setupDone: true });
+        return void json(res, 200, { ok: true });
+      }
+      if (u.pathname === "/api/setup/pick") {
+        const materials = body.purpose === "materials";
+        const start = typeof body.path === "string" && path.isAbsolute(body.path) ? body.path : undefined;
+        const asked = pickFolder(materials ? "Choose the folder that holds a folder for each course" : "Choose where Rivendell keeps your courses", start);
+        if (!asked) return void json(res, 501, { error: "Type the folder's path instead." });
+        const chosen = await asked;
+        if (!chosen) return void json(res, 200, { path: null });
+        return void json(res, 200, materials ? lookAtMaterials(chosen) : { path: chosen });
+      }
+      if (u.pathname === "/api/setup/look") {
+        if (typeof body.path !== "string" || !path.isAbsolute(body.path.trim())) return void json(res, 400, { error: "Give the folder's full path, e.g. G:\\My Drive\\Study" });
+        return void json(res, 200, lookAtMaterials(body.path.trim()));
+      }
+      if (u.pathname === "/api/setup/claude-sign-in") {
+        const dir = body.another === true ? nextAccountDir(homedir()) : undefined;
+        return void json(res, 200, openClaudeSignIn(dir));
+      }
+      return void json(res, 404, { error: "not found" });
     }
     if (u.pathname === "/api/claude" && req.method === "GET") {
       // which Claude logins this computer has, and the one the tutor runs on (never a token: only whether one is there)

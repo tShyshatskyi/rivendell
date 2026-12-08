@@ -8,7 +8,7 @@ import path from "node:path";
 import { writeJsonAtomic } from "./fsjson";
 
 /** claudeAccount: the Claude Code config folder the tutor runs on (".claude", ".claude-acc2"…). */
-export type Place = { library?: string; materials?: string; claudeAccount?: string };
+export type Place = { library?: string; materials?: string; claudeAccount?: string; setupDone?: boolean };
 
 /** This computer's own folder. Tests (which set RIVENDELL_HOME) keep it next to their library, never in the real home. */
 export function deviceDir(): string {
@@ -26,6 +26,7 @@ export function readPlace(): Place {
     if (typeof raw.library === "string" && path.isAbsolute(raw.library)) out.library = raw.library;
     if (typeof raw.materials === "string" && path.isAbsolute(raw.materials)) out.materials = raw.materials;
     if (typeof raw.claudeAccount === "string" && /^\.claude(-[A-Za-z0-9._-]{1,40})?$/.test(raw.claudeAccount)) out.claudeAccount = raw.claudeAccount;
+    if (raw.setupDone === true) out.setupDone = true;
     return out;
   } catch {
     return {};

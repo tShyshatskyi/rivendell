@@ -14,6 +14,7 @@ import { ChatResizer } from "./ChatResizer";
 import { fullscreenSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from "./fullscreen";
 import { clampChatWidth, readChatWidth, writeChatWidth } from "./chatWidth";
 import { Settings } from "./settings/Settings";
+import { Setup, type SetupInfo } from "./setup/Setup";
 import { needsPairing } from "./settings/needsPairing";
 import { Home } from "./library/Home";
 import { CoursePage } from "./library/CoursePage";
@@ -43,6 +44,16 @@ export function App() {
   const [online, setOnline] = useState(false);
   const [stopped, setStopped] = useState<Stopped | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The first-start setup, when this PC hasn't been set up (or when Settings asks to run it again). */
+  const [setup, setSetup] = useState<SetupInfo | null>(null);
+  const openSetup = (onlyIfNeeded: boolean) =>
+    fetch("/api/setup")
+      .then((r) => (r.ok ? (r.json() as Promise<SetupInfo>) : null))
+      .then((s) => s && (!onlyIfNeeded || s.needed) && setSetup(s))
+      .catch(() => {});
+  useEffect(() => {
+    if (deviceMode !== "board") void openSetup(true);
+  }, []);
   const [status, setStatus] = useState<AgentStatus>("idle");
   const [detail, setDetail] = useState<string | undefined>();
   const [activeTopic, setActiveTopic] = useState<string | undefined>();
@@ -649,7 +660,28 @@ export function App() {
           </div>
         )}
       </main>
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} chatSide={chatSide} onSwitchSide={switchSide} deviceMode={deviceMode} onDeviceMode={switchDevice} />}
+      {settingsOpen && (
+        <Settings
+          onClose={() => setSettingsOpen(false)}
+          chatSide={chatSide}
+          onSwitchSide={switchSide}
+          deviceMode={deviceMode}
+          onDeviceMode={switchDevice}
+          onRunSetup={() => {
+            setSettingsOpen(false);
+            void openSetup(false);
+          }}
+        />
+      )}
+      {setup && (
+        <Setup
+          info={setup}
+          onDone={() => {
+            setSetup(null);
+            setLibVersion((v) => v + 1);
+          }}
+        />
+      )}
       {stopped && (
         <div className="stopped" role="dialog" aria-modal="true">
           <div className="stopped-card">

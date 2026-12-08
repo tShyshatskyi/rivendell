@@ -36,7 +36,8 @@ await tutor.callTool({
 });
 await page.waitForSelector(".plan-check input");
 await page.screenshot({ path: path.join(out, "skip-1-plan.png") });
-await page.locator(".plan-check input").nth(2).uncheck();
+// a click, not uncheck(): the box changes when the server sends the plan back, a moment later
+await page.locator(".plan-check input").nth(2).click();
 await page.waitForSelector(".plan-items li.skipped");
 await page.screenshot({ path: path.join(out, "skip-2-unticked.png") });
 const got = (await tutor.callTool({ name: "plan_get", arguments: {} })) as { content: { text: string }[] };

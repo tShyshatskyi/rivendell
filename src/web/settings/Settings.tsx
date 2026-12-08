@@ -27,6 +27,8 @@ export function Settings(props: {
   onSwitchSide(): void;
   deviceMode: DeviceMode;
   onDeviceMode(m: DeviceMode): void;
+  /** Opens the first-start setup again (sign-in, library, course slides). */
+  onRunSetup?(): void;
 }) {
   const [remote, setRemote] = useState<Remote | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
@@ -119,6 +121,15 @@ export function Settings(props: {
         </section>
 
         <LibraryPlace local={isThisPC} />
+        {isThisPC && props.onRunSetup && (
+          <p className="hint">
+            Not sure which folder is which?{" "}
+            <button type="button" className="link-button" onClick={props.onRunSetup}>
+              Run the setup again
+            </button>
+            : it explains each one and finds Google Drive by itself.
+          </p>
+        )}
 
         <section>
           <h3>Other devices</h3>

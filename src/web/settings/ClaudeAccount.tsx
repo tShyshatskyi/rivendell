@@ -12,8 +12,10 @@ export function ClaudeAccount() {
   const [current, setCurrent] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** "opened": a sign-in window is open; otherwise the command to run by hand (not on Windows). */
+  const [adding, setAdding] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () =>
     fetch("/api/claude")
       .then((r) => r.json())
       .then((d: { accounts: Account[]; current: string }) => {
@@ -21,7 +23,15 @@ export function ClaudeAccount() {
         setCurrent(d.current);
       })
       .catch(() => setError("Couldn't read the Claude accounts on this computer."));
+  useEffect(() => {
+    void load();
   }, []);
+  // while a sign-in window is open, the new account appears by itself
+  useEffect(() => {
+    if (adding !== "opened") return;
+    const t = window.setInterval(() => void load(), 4000);
+    return () => window.clearInterval(t);
+  }, [adding]);
 
   const use = async (a: Account) => {
     setNote(null);
@@ -80,11 +90,38 @@ export function ClaudeAccount() {
         Usage limits belong to each account. When the tutor's account reaches its limit, the lesson offers to go on on another one, with
         the board, the conversation and the plan as they are. Switching in the middle of a lesson waits until the tutor finishes its reply.
       </p>
-      <details className="hint">
-        <summary>Add another account</summary>
-        In a terminal: <code>set CLAUDE_CONFIG_DIR=%USERPROFILE%\.claude-acc2</code> (on a Mac: <code>export CLAUDE_CONFIG_DIR=~/.claude-acc2</code>), then
-        run <code>claude</code> and sign in with the other account. Close it; the account shows up here the next time you open Settings.
-      </details>
+      <div className="account-add">
+        <button
+          type="button"
+          onClick={async () => {
+            setError(null);
+            const r = await fetch("/api/setup/claude-sign-in", { method: "POST", body: JSON.stringify({ another: true }) });
+            const d = (await r.json().catch(() => ({}))) as { opened?: boolean; command?: string; error?: string };
+            if (!r.ok) return setError(d.error ?? "Couldn't open the sign-in.");
+            setAdding(d.opened ? "opened" : d.command ?? "");
+          }}
+        >
+          + Sign in with another account
+        </button>
+        {adding === "opened" && (
+          <p className="hint">
+            A window opened: sign in there with the other account, then close it. It shows up here (press{" "}
+            <button type="button" className="link-button" onClick={() => void load()}>
+              refresh
+            </button>
+            ).
+          </p>
+        )}
+        {adding && adding !== "opened" && (
+          <p className="hint">
+            In a terminal run <code>{adding}</code> and sign in with the other account; then{" "}
+            <button type="button" className="link-button" onClick={() => void load()}>
+              refresh
+            </button>
+            .
+          </p>
+        )}
+      </div>
     </section>
   );
 }

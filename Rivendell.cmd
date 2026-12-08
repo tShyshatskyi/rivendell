@@ -13,11 +13,7 @@ if not errorlevel 1 (
 )
 
 where npm >nul 2>nul
-if errorlevel 1 (
-  echo Node.js is not installed or not on PATH. Install it from https://nodejs.org and try again.
-  pause
-  exit /b 1
-)
+if errorlevel 1 goto nonode
 
 rem once per install: "Rivendell" shortcuts with the icon on the desktop and in the Start menu
 if not exist .shortcuts-made (
@@ -38,6 +34,25 @@ call npm run build >"%TEMP%\rivendell-build.log" 2>&1 || (
 echo Starting Rivendell. Keep this window open while you study; close it to stop.
 call npm start -- %*
 goto end
+
+:nonode
+rem Rivendell runs on Node.js. Windows can install it by itself (winget); the student only says yes.
+where winget >nul 2>nul
+if errorlevel 1 (
+  echo Rivendell needs Node.js. Download it from https://nodejs.org ^(the LTS button^), install it,
+  echo then double-click Rivendell again.
+  start "" https://nodejs.org
+  pause
+  exit /b 1
+)
+echo Rivendell needs Node.js, which isn't on this computer yet.
+choice /m "Install it now"
+if errorlevel 2 exit /b 1
+winget install -e --id OpenJS.NodeJS.LTS || goto failed
+echo.
+echo Node.js is installed. Close this window and double-click Rivendell again to start.
+pause
+exit /b 0
 
 :failed
 echo.
