@@ -108,9 +108,12 @@ export function startPrompt(
     (cls
       ? `${classText(cls)}\n\nBefore plan_set, open the class's lecture slides with materials_read (the pages the brief names) to see ` +
         `their pictures and wording. The plan follows the lecture's order: the class's ideas, each with a worked example in the ` +
-        `lecturer's setup, then tasks modelled on the seminar problems. Show the lecturer's key slides with board_slide where they help.`
+        `lecturer's setup, then practice that covers every task type in the brief's "Task types" (each solved at least once; ` +
+        `name the practice items by type). Show the lecturer's key slides with board_slide where they help.`
       : `Before plan_set, call materials_list and read (materials_read) the lecturer's slides and the seminar or practice sheet ` +
-        `for this topic. Build the plan from them: the same content, in the lecture's order. A part that is only in a textbook ` +
+        `for this topic, and look through the homework, quizzes and past tests or exams for problems on it: list every task type, ` +
+        `so I am ready for the test. Build the plan from them: the same content, in the lecture's order, and practice that covers ` +
+        `every task type (each solved at least once; name the practice items by type). A part that is only in a textbook ` +
         `chapter and not in the slides or seminars gets "(beyond the course)" at the end of its title, so I can untick it. ` +
         `Show the lecturer's key slides with board_slide where they help.`) +
     (!cls && topicSources.length
@@ -125,12 +128,17 @@ export type ClassContext = { title: string; when?: string; brief?: string; stale
 export function classText(c: ClassContext): string {
   return [
     `This lesson is on the class "${c.title}"${c.when ? ` (${c.when})` : ""}. Teach what this class taught, the way it was taught: ` +
-      `its content in its order, the lecturer's symbols, assumptions and examples, and tasks like its seminar problems with new ` +
+      `its content in its order, the lecturer's symbols, assumptions and examples, and tasks covering every task type of its seminar, homework and past tests, with new ` +
       `numbers and one step harder. Earlier classes are known ground: build on them. Later classes are not taught yet: don't use them.`,
     c.brief
       ? `What the class covered (your brief from an earlier lesson on it):\n${c.brief}` +
-        (c.stale?.length ? `\n\nThese files of the class are new or changed since the brief: ${c.stale.join("; ")}. Read them, then save the updated brief with class_save_brief.` : "")
-      : `This class has no brief yet. Read its lecture slides through (15 pages per call) and its seminar sheet, then save what it covered with ` +
+        (c.stale?.length ? `\n\nThese files of the class are new or changed since the brief: ${c.stale.join("; ")}. Read them, then save the updated brief with class_save_brief.` : "") +
+        (/task types/i.test(c.brief)
+          ? ""
+          : `\n\nThe brief has no "Task types" list yet. Before plan_set, go through the course's seminar sheets, homework, quizzes and past ` +
+            `tests or exams (materials_list) for problems on this class's topics, then save the brief again with that list added.`)
+      : `This class has no brief yet. Read its lecture slides through (15 pages per call) and its seminar sheet, and look through the ` +
+        `course's homework, quizzes and past tests or exams (materials_list) for problems on its topics; then save what it covered with ` +
         `class_save_brief before plan_set, so later lessons on it don't read everything again.`,
     `Its files: ${c.sources.join("; ") || "none"}.` + (c.readings?.length ? ` Background reading (not the class's content): ${c.readings.join("; ")}.` : ""),
     `The course, class by class (▶ = this one):\n${c.outline}`,

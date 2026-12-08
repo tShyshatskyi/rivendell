@@ -53,24 +53,34 @@ describe("the task card on the PC", () => {
 
   it("a choice question is a card the student answers with a click", async () => {
     const { hub, call } = await setup();
-    await call("ask_choice", { question: "If MPC rises, the multiplier…", options: ["rises", "falls", "stays the same"] });
+    await call("ask_choice", { question: "If MPC rises, the multiplier…", options: ["rises", "falls", "stays the same"], answer: 0, why: "Because." });
     expect(hub.card).toMatchObject({ frameId: null, title: "Quick question", statement: "If MPC rises, the multiplier…", choices: ["rises", "falls", "stays the same"] });
     expect(hub.pickChoice(1)).toBe("B) falls");
     expect(hub.card!.picked).toBe(1);
     expect(hub.pickChoice(0)).toBeNull(); // one answer per question
   });
 
+  it("the right option and the reason reach the card only after the click", async () => {
+    const { hub, call } = await setup();
+    expect((await call("ask_choice", { question: "Q?", options: ["a", "b"], answer: 2, why: "x" })).isError).toBe(true);
+    await call("ask_choice", { question: "If MPC rises, k…", options: ["rises", "falls"], answer: 0, why: "k = 1/(1 − MPC) grows as MPC grows." });
+    expect(hub.card!.correct).toBeUndefined();
+    expect(hub.card!.why).toBeUndefined();
+    hub.pickChoice(1);
+    expect(hub.card).toMatchObject({ picked: 1, correct: 0, why: "k = 1/(1 − MPC) grows as MPC grows." });
+  });
+
   it("one quick question per turn: a second in the same turn is refused, the next turn may ask again", async () => {
     const { hub, call } = await setup();
-    await call("ask_choice", { question: "Q1?", options: ["a", "b"] });
-    const second = await call("ask_choice", { question: "Q2?", options: ["a", "b"] });
+    await call("ask_choice", { question: "Q1?", options: ["a", "b"], answer: 0, why: "Because." });
+    const second = await call("ask_choice", { question: "Q2?", options: ["a", "b"], answer: 0, why: "Because." });
     expect(second.isError).toBe(true);
     expect(hub.card).toMatchObject({ statement: "Q1?" });
     hub.turn++; // the student wrote something instead of clicking
-    expect((await call("ask_choice", { question: "Q3?", options: ["a", "b"] })).isError).toBeFalsy();
+    expect((await call("ask_choice", { question: "Q3?", options: ["a", "b"], answer: 0, why: "Because." })).isError).toBeFalsy();
     expect(hub.card).toMatchObject({ statement: "Q3?" });
     hub.pickChoice(0);
-    expect((await call("ask_choice", { question: "Q4?", options: ["a", "b"] })).isError).toBeFalsy();
+    expect((await call("ask_choice", { question: "Q4?", options: ["a", "b"], answer: 0, why: "Because." })).isError).toBeFalsy();
   });
 
   it("flashcards are tagged with one of the lesson's topics, the first by default", async () => {

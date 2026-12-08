@@ -92,7 +92,7 @@ describe("the task card, choices and slides", () => {
     pc.send({ t: "start", topic: "Multiplier" });
     await pc.waitFor((m) => m.t === "lesson" && m.topic === "Multiplier");
     const c = await tutor();
-    await c.callTool({ name: "ask_choice", arguments: { question: "If MPC rises, k…", options: ["rises", "falls"] } });
+    await c.callTool({ name: "ask_choice", arguments: { question: "If MPC rises, k…", options: ["rises", "falls"], answer: 0, why: "Because." } });
     expect(await pc.waitFor((m) => m.t === "task_card" && m.card !== null)).toMatchObject({ card: { choices: ["rises", "falls"] } });
     pc.send({ t: "choice", index: 0 });
     pc.send({ t: "choice", index: 1 }); // a second click changes nothing

@@ -56,13 +56,18 @@ describe("a lesson on a class", () => {
     expect(p).toContain("Covered: slides 3-20, MR = MC.");
     expect(p).toContain("Background reading (not the class's content): Pindyck 10.pdf");
     expect(p).toContain("2. ▶ Week 4: Monopoly");
-    expect(p).toContain("tasks modelled on the seminar problems");
+    expect(p).toContain("practice that covers every task type");
+    // an old brief without the list of task types: the tutor goes through the practice materials first
+    expect(p).toContain('no "Task types" list yet');
+    expect(startPrompt("x", "ECON201", undefined, [], "standard", { ...cls, brief: cls.brief + " Task types: Q* and P* from demand and TC." })).not.toContain('no "Task types" list yet');
     expect(p).not.toContain("beyond the course");
   });
 
   it("a topic lesson reads the slides first and marks textbook-only parts", () => {
     const p = startPrompt("Monopoly", "ECON201");
     expect(p).toContain("(beyond the course)");
+    expect(p).toContain("past tests or exams");
+    expect(p).toContain("list every task type");
     expect(p).not.toContain("class by class");
   });
 

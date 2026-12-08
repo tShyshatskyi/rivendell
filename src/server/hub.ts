@@ -38,11 +38,15 @@ export class BoardHub {
     this.card = c;
     this.onCard?.(c);
   }
-  /** The student clicked a choice: its text ("B) falls"), or null if there is nothing to pick. */
+  /** The open quick question's right option and reason: kept here, so they reach the screens only after the click. */
+  choiceKey: { answer: number; why: string } | null = null;
+  /** The student clicked a choice: its text ("B) falls"), or null if there is nothing to pick. The card then
+   *  carries the right option and the reason, so the student sees the verdict without waiting for the tutor. */
   pickChoice(i: number): string | null {
     const c = this.card;
     if (!c?.choices || c.picked !== undefined || !Number.isInteger(i) || i < 0 || i >= c.choices.length) return null;
-    this.setCard({ ...c, picked: i });
+    const key = this.choiceKey;
+    this.setCard({ ...c, picked: i, ...(key ? { correct: key.answer, why: key.why } : {}) });
     return `${String.fromCharCode(65 + i)}) ${c.choices[i]}`;
   }
 

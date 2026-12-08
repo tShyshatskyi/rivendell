@@ -13,7 +13,7 @@ export function currentPart(card: Card): number {
 /** brief: the statement stands on the board, so the card shows only the title and the parts.
  *  foldable (the chat's card): it can fold to one line with the part to do now, so the messages keep their room;
  *  a task whose statement is on the board starts folded. */
-export function TaskCard(props: { card: Card; compact?: boolean; brief?: boolean; foldable?: boolean; onPick(i: number): void }) {
+export function TaskCard(props: { card: Card; compact?: boolean; brief?: boolean; foldable?: boolean; onPick(i: number): void; onDone?(): void }) {
   const c = props.card;
   const cur = currentPart(c);
   const [folded, setFolded] = useState(!!(props.foldable && props.brief));
@@ -64,13 +64,24 @@ export function TaskCard(props: { card: Card; compact?: boolean; brief?: boolean
             <button
               key={i}
               type="button"
-              className={c.picked === i ? "picked" : ""}
+              className={[c.picked === i ? "picked" : "", c.correct === undefined ? "" : i === c.correct ? "right" : c.picked === i ? "wrong" : ""].join(" ").trim()}
               disabled={c.picked !== undefined}
               onClick={() => props.onPick(i)}
             >
               <b>{letter(i)}</b> {t}
             </button>
           ))}
+        </div>
+      )}
+      {c.choices && c.picked !== undefined && c.correct !== undefined && (
+        <div className={`choice-verdict ${c.picked === c.correct ? "right" : "wrong"}`} role="status">
+          <b>{c.picked === c.correct ? "✓ Correct" : `✗ Not yet: the answer is ${letter(c.correct)}`}</b>
+          {c.why && <p>{c.why}</p>}
+          {props.onDone && (
+            <button type="button" className="primary" onClick={props.onDone}>
+              Next
+            </button>
+          )}
         </div>
       )}
     </section>

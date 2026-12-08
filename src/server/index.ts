@@ -625,8 +625,19 @@ export async function startServer(
         if (!picked) return;
         pushChat({ kind: "user", text: `My answer: ${picked}` });
         recorder?.check();
-        // the verdict comes first: once the tutor went straight on to new material and left the answer unjudged
-        if (agent) void agent.send(withNotes(`[CHOICE] ${picked}\n(Judge this answer before anything else: start your reply with ✓ Correct or ✗ Not yet and say why in a sentence or two.)`));
+        // the app shows the verdict itself (the tutor once went straight on and left a wrong answer unjudged);
+        // the tutor's part is the misconception behind a wrong pick
+        if (agent) {
+          const c = hub.card;
+          const right = c?.correct === undefined ? null : c.picked === c.correct;
+          const note =
+            right === null
+              ? "(Judge this answer before anything else: start your reply with ✓ Correct or ✗ Not yet and say why in a sentence or two.)"
+              : right
+                ? "(The app already showed the student ✓ Correct and your reason. Don't repeat it: go on with the lesson.)"
+                : `(The app already showed the student ✗ Not yet, the right option ${String.fromCharCode(65 + c!.correct!)}) and your reason. Start your reply with ✗ and, in 2-3 sentences, the thinking that leads to the wrong option and why it fails, on the picture if there is one. Then go on.)`;
+          void agent.send(withNotes(`[CHOICE] ${picked}\n${note}`));
+        }
         return;
       }
       case "slide_to_board": {

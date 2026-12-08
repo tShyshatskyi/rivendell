@@ -44,6 +44,9 @@ export type TaskCard = {
   choices?: string[];
   /** The choice the student clicked. */
   picked?: number;
+  /** After the click only: the right option and the tutor's one-line reason, so the verdict shows at once. */
+  correct?: number;
+  why?: string;
 };
 
 export type Region = { x: number; y: number; w: number; h: number };

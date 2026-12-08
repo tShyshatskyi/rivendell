@@ -168,7 +168,10 @@ export function App() {
   const [card, setCard] = useState<Card | null>(null);
   /** The quick question's window, hidden for a moment to look at the board. */
   const [askHidden, setAskHidden] = useState(false);
-  const asking = card?.choices && card.picked === undefined ? card : null;
+  /** The student closed the verdict of the answered quick question. */
+  const [askDone, setAskDone] = useState(false);
+  // the window stays after the click to show right or wrong, until the student presses Next
+  const asking = card?.choices && (card.picked === undefined || (card.correct !== undefined && !askDone)) ? card : null;
   const [slidesOpen, setSlidesOpen] = useState(false);
   // the tablet's buttons sit on the side of the free hand: right for a left-handed writer (and clear of the pen styles)
   const [railSide, setRailSide] = useState(() => readPref(localStorage, "rivendell.railSide", ["left", "right"] as const, "right"));
@@ -314,6 +317,7 @@ export function App() {
         case "task_card":
           setCard(m.card);
           setAskHidden(false);
+          if (m.card?.picked === undefined) setAskDone(false);
           break;
         case "board":
           board.current
@@ -597,7 +601,7 @@ export function App() {
                 <button type="button" className="ask-hide" onClick={() => setAskHidden(true)} title="Hide it to look at the board" aria-label="Hide">
                   –
                 </button>
-                <TaskCard card={asking} onPick={(index) => conn.current?.send({ t: "choice", index })} />
+                <TaskCard card={asking} onPick={(index) => conn.current?.send({ t: "choice", index })} onDone={() => setAskDone(true)} />
               </div>
             ))}
           {role !== "board" && lessonInfo && !slidesOpen && (

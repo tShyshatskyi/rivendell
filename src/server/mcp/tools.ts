@@ -454,17 +454,24 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "ask_choice",
     {
       description:
-        "Ask a quick multiple-choice question (concept check, warm-up). The student answers with a click; you get it as [CHOICE]. Use for checks that need no drawing. One question at a time: after calling it, end your turn and wait for the [CHOICE]; the next question goes in a later turn.",
-      inputSchema: { question: z.string(), options: z.array(z.string()).min(2).max(6) },
+        "Ask a quick multiple-choice question that makes the student think: predict a shift, say why something happens, spot the mistake. Never something the board already shows or one-step arithmetic. Use it rarely: at most one per explained concept. Give the right option's index in `answer` and a one-sentence reason in `why`: the moment the student clicks, the app shows them right or wrong with your reason. You get the click as [CHOICE]. One question at a time: the explanation goes in the same reply, the question last; then wait for the [CHOICE].",
+      inputSchema: {
+        question: z.string(),
+        options: z.array(z.string()).min(2).max(6),
+        answer: z.number().int().describe("The right option's index in options, from 0"),
+        why: z.string().describe("One sentence: why that option is right (and the tempting wrong one is wrong)"),
+      },
     },
-    ({ question, options }) =>
+    ({ question, options, answer, why }) =>
       guarded(async () => {
+        if (answer < 0 || answer >= options.length) return fail(`answer must be an index into options, from 0 to ${options.length - 1}.`);
         // one open question per turn: a second one would replace the first before the student sees it
         if (hub.card?.choices && hub.card.picked === undefined && hub.choiceTurn === hub.turn)
-          return fail("A quick question is already open and not answered yet. End your turn now and wait for its [CHOICE]; ask the next one after that.");
+          return fail("A quick question is already open and not answered yet. Finish this reply and wait for its [CHOICE]; ask the next one after that.");
+        hub.choiceKey = { answer, why: why.trim() };
         hub.setCard({ frameId: null, title: "Quick question", statement: question, choices: options });
         hub.choiceTurn = hub.turn;
-        return ok("question shown; end your turn now and wait for the student's [CHOICE]");
+        return ok("question shown. Finish this reply (the explanation of this step, if you haven't written it yet), ask nothing else, and wait for the student's [CHOICE].");
       }),
   );
 

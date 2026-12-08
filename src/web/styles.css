@@ -389,6 +389,13 @@ button.brand:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 .task-choices button { text-align: left; padding: 8px 12px; font-size: 15px; border-radius: 10px; }
 .task-choices button b { margin-right: 8px; }
 .task-choices button.picked { background: #eef4ec; border-color: var(--moss, #6b8f4e); opacity: 1; }
+.task-choices button.right { background: #e6f2e1; border-color: #4f8a3c; opacity: 1; }
+.task-choices button.wrong { background: #fbe9e7; border-color: #c0503f; opacity: 1; }
+.choice-verdict { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border-left: 4px solid; }
+.choice-verdict.right { background: #f1f8ee; border-color: #4f8a3c; }
+.choice-verdict.wrong { background: #fdf1ef; border-color: #c0503f; }
+.choice-verdict p { margin: 6px 0 0; font-size: 15px; line-height: 1.45; }
+.choice-verdict button { margin-top: 10px; }
 
 /* a long task in the chat scrolls inside itself instead of pushing the messages and buttons away */
 .chat > .task-card { flex-shrink: 0; max-height: 30vh; overflow-y: auto; }
