@@ -35,6 +35,8 @@ export function buildActionPrompt(
       return "[DISAGREE] I think your grading is wrong. Re-check carefully against the reference solution.";
     case "next":
       return "[NEXT] Move on to the next step of the lesson.";
+    case "similar":
+      return "[SIMILAR] Give me a new question like the one we just did, to try on my own.";
   }
 }
 
@@ -64,6 +66,26 @@ export function resumePrompt(r: { topic: string; when: string; transcript: strin
       : "",
   ];
   return parts.filter(Boolean).join("\n\n");
+}
+
+/** The first message of a lesson that works through a sample test from the course materials. */
+export function testPrompt(file: string, course: string): string {
+  return (
+    `This lesson works through a sample test from my course "${course}": ${file}. Read it with materials_read ` +
+    `(materials_list shows the course's files; if there is an [answers] file for this test, use it as your reference ` +
+    `solution and never show it before I have tried).\n` +
+    `First make the plan with plan_set: one item per question of the test, in its order (kind "practice"; group very ` +
+    `short questions on the same idea), each titled with its number and what it tests, e.g. "Q3 – multiplier with taxes", ` +
+    `so I can untick the ones I don't need. In this first turn do only that: call plan_set, then end your turn with one ` +
+    `short sentence. My next message begins with [GO].\n` +
+    `Then go through the questions one at a time: give me the question exactly as the test has it (a multiple-choice one ` +
+    `with ask_choice and the test's own options; a problem as a task frame with its full statement), and let me answer ` +
+    `first: no hints, explanation or worked steps before I try. After my answer: the verdict, then why the right answer is ` +
+    `right and why each tempting wrong option is wrong, the idea behind it, with a graph or a formula on the board when ` +
+    `that makes it clearer. End by asking whether I want a similar question (I press "Similar" for that) or the next one. ` +
+    `Tick each question off with plan_done. At the end, write lesson_summary: the topics this test covers, which kinds of ` +
+    `question went wrong and what to revise for them.`
+  );
 }
 
 /** What each depth asks of the tutor. */

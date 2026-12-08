@@ -5,7 +5,7 @@ import path from "node:path";
 import { decidePermission } from "../src/server/agent/permissions";
 import { toChatEvents } from "../src/server/agent/events";
 import { AgentSession } from "../src/server/agent/session";
-import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "../src/server/tutor/messages";
+import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt, testPrompt } from "../src/server/tutor/messages";
 import { ensureCourse, slugify } from "../src/server/library";
 
 describe("decidePermission", () => {
@@ -70,6 +70,20 @@ describe("buildActionPrompt", () => {
     expect(buildActionPrompt("rephrase", {})).toBe("[REPHRASE] I didn't get it. Explain the same idea differently, more visually.");
     expect(buildActionPrompt("disagree", {})).toBe("[DISAGREE] I think your grading is wrong. Re-check carefully against the reference solution.");
     expect(buildActionPrompt("next", {})).toBe("[NEXT] Move on to the next step of the lesson.");
+    expect(buildActionPrompt("similar", {})).toMatch(/^\[SIMILAR\] /);
+  });
+  it("explains [SIMILAR] and sample tests to the tutor", () => {
+    const sys = loadSystemPrompt();
+    expect(sys).toContain("`[SIMILAR]`");
+    expect(sys).toContain("`[test]`");
+  });
+  it("works through a test: questions as plan items, the student answers first", () => {
+    const p = testPrompt("Exams/Midterm 2024.pdf", "ECON202 Macroeconomics I");
+    expect(p).toContain("Exams/Midterm 2024.pdf");
+    expect(p).toContain("plan_set");
+    expect(p).toContain("one item per question");
+    expect(p).toContain("let me answer first");
+    expect(p).toContain("[GO]");
   });
   it("asks for the right kind of check: own space, free work on the board, or the last answer in chat", () => {
     expect(buildActionPrompt("check", { frameId: "f4", confidence: 2, space: true })).toBe(

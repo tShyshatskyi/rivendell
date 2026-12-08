@@ -18,7 +18,8 @@ export type BoardOp =
   | { op: "load"; elements: unknown[]; files: Record<string, unknown> }
   | { op: "clear"; frameId: string };
 
-export type LessonAction = "check" | "hint" | "rephrase" | "disagree" | "next";
+/** similar: a new question like the last one, to try alone. */
+export type LessonAction = "check" | "hint" | "rephrase" | "disagree" | "next" | "similar";
 
 export type ChatEvent =
   | { kind: "agent_text"; id: string; text: string }
@@ -113,7 +114,8 @@ export type ClientMsg =
   /** From the screen that edits the board: elements that changed. after: the last tutor batch they include. */
   | { t: "sync"; elements: unknown[]; files?: Record<string, unknown>; after?: string }
   /** course: a KSE materials course by name; courseSlug: a library course (Home). */
-  | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest; depth?: Depth }
+  /** test: a sample test of the course (its path in the materials) to work through question by question. */
+  | { t: "start"; topic: string; course?: string; courseSlug?: string; session?: SessionRequest; depth?: Depth; test?: string }
   /** Continue a saved practice where it stopped. */
   | { t: "resume"; course: string; sessionId: string }
   | { t: "hand_over" }

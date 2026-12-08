@@ -16,7 +16,7 @@ import { isDepth, PlanStore, planText, sessionRequestOk } from "./plan";
 import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
-import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "./tutor/messages";
+import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt, testPrompt } from "./tutor/messages";
 import { materialUrl, SLIDE_H, SLIDE_W, withLayout } from "./mcp/tools";
 import { Screens } from "./screens";
 import { ensureCourse, libraryRoot, slugify } from "./library";
@@ -306,6 +306,7 @@ export async function startServer(
   });
   let lastSession: SessionRequest | undefined;
   let lastDepth: Depth = "standard";
+  let lastTest: string | undefined;
 
   /** "Check for new materials": a short-lived agent per check, with its own MCP endpoint. */
   const curator = new CuratorJobs((token, slug, materialsDir) => {
@@ -345,7 +346,8 @@ export async function startServer(
     return kseCourse && root ? (listCourses(root).find((c) => c.name === kseCourse)?.dir ?? null) : null;
   };
 
-  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest, resume?: { slug: string; id: string }, depth: Depth = "standard") {
+  /** test: a sample test of the course (its path in the materials), worked through question by question. */
+  async function startLesson(newTopic: string, courseName?: string, courseSlug?: string, session?: SessionRequest, resume?: { slug: string; id: string }, depth: Depth = "standard", test?: string) {
     // continuing a saved practice: its record, board, chat and plan come back
     const saved = resume ? readSession(resume.slug, resume.id) : null;
     if (resume && !saved) {
@@ -365,6 +367,7 @@ export async function startServer(
     }
     lastSession = session;
     lastDepth = depth;
+    lastTest = test;
     planStore.plan = null; // the old lesson keeps its saved plan
     send({ t: "plan", plan: null });
     agent?.stop();
@@ -389,7 +392,7 @@ export async function startServer(
     upsertCourse(slug, title, course?.name);
     // a planned session is on topics the course already has: its title (the topics joined) is not a topic of its own
     if (session) for (const t of session.topics) addTopic(slug, t);
-    else addTopic(slug, newTopic);
+    else if (!test) addTopic(slug, newTopic); // a test is not a topic of the course
     recorder?.flush();
     const onSaveError = (e: unknown) => process.stderr.write(`[library] could not save the lesson: ${e}\n`);
     const rec = (resume && SessionRecorder.resume(resume.slug, resume.id, undefined, onSaveError)) || new SessionRecorder(slug, newTopic, undefined, onSaveError);
@@ -439,7 +442,8 @@ export async function startServer(
     const topicSources = (libCourse?.topics ?? [])
       .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
       .map((t) => ({ topic: t.title, sources: t.sources! }));
-    await launchTutor(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth));
+    const testFile = test && course && listMaterials(course.dir).some((x) => x.path === test) ? test : null;
+    await launchTutor(resumeText ?? (testFile && course ? testPrompt(testFile, course.name) : startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth)));
   }
 
   /** An error from the tutor; when it is the account's limit, it offers another signed-in Claude account. */
@@ -529,7 +533,8 @@ export async function startServer(
         hub.receive(m);
         return;
       case "start":
-        if (m.topic.trim()) void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined, undefined, isDepth(m.depth) ? m.depth : "standard");
+        if (m.topic.trim())
+          void startLesson(m.topic.trim(), m.course, m.courseSlug, sessionRequestOk(m.session) ? m.session : undefined, undefined, isDepth(m.depth) ? m.depth : "standard", typeof m.test === "string" ? m.test : undefined);
         return;
       case "resume":
         // already running: just show it
@@ -561,7 +566,7 @@ export async function startServer(
         return;
       }
       case "restart":
-        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession, undefined, lastDepth);
+        if (topic) void startLesson(topic, hub.course?.name, lessonMsg?.course, lastSession, undefined, lastDepth, lastTest);
         return;
       case "switch_account": {
         if (isAccountId(m.id) && listClaudeAccounts().some((x) => x.id === m.id && x.signedIn)) switchAccount(m.id);
@@ -684,7 +689,7 @@ export async function startServer(
         const space = !!m.frameId && hub.layout.get(m.frameId)?.kind === "space";
         if (m.action === "check" && !m.frameId) hub.workRegion = m.region ?? null;
         const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick, space, work: !!m.region });
-        const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
+        const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next", similar: "A similar one" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
         if (agent) void agent.send(withGuess(prompt));
         return;
@@ -787,7 +792,7 @@ export async function startServer(
       res.writeHead(204).end();
       return;
     }
-    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions|materials)(?:\/([^/]+))?)?$/.exec(u.pathname);
+    const courseRoute = /^\/api\/library\/courses\/([a-z0-9-]+)(?:\/(topics|sessions|materials|tests)(?:\/([^/]+))?)?$/.exec(u.pathname);
     if (courseRoute) {
       const [, slug, kind, id] = courseRoute;
       const course = readCourse(slug);
@@ -847,6 +852,12 @@ export async function startServer(
         if (!removeTopic(slug, decodeURIComponent(id))) return void json(res, 404, { error: "no such topic" });
         res.writeHead(204).end();
         return;
+      }
+      if (kind === "tests" && !id && req.method === "GET") {
+        // the course's sample tests and past exams, to work through with the tutor (never the answer keys)
+        const dir = course.kseCourse ? materialsDirOf(course.kseCourse) : null;
+        const items = dir ? listMaterials(dir).filter((x) => x.kind === "test" || x.kind === "practice") : [];
+        return void json(res, 200, { linked: !!dir, items: items.map((x) => ({ path: x.path, name: x.name, section: x.section, kind: x.kind })) });
       }
       if (kind === "materials" && !id && (req.method === "GET" || req.method === "POST")) {
         const dir = materialsDirOf(course.kseCourse);

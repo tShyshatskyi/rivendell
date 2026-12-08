@@ -57,6 +57,9 @@ export function BoardRail(props: {
             <button type="button" disabled={props.busy || !props.inLesson} onClick={() => props.onAction("next")}>
               Next
             </button>
+            <button type="button" disabled={props.busy || !props.inLesson} onClick={() => props.onAction("similar")} title="A new question like the last one, to try on your own">
+              Similar
+            </button>
             <button type="button" className="rail-side" onClick={props.onSwitchSide} title="Move these buttons to the other side" aria-label="Move these buttons to the other side">
               ⇄
             </button>

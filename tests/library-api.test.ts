@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -169,5 +169,35 @@ describe("the session plan over the tutor's MCP", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(plans().at(-1)).toBeNull();
     t.ws.close();
+  });
+
+  it("lists a course's sample tests, and a test lesson does not become a topic", async () => {
+    // no materials linked: no Tests section
+    expect(await (await api("/api/library/courses/macroeconomics-i/tests")).json()).toEqual({ linked: false, items: [] });
+
+    const root = mkdtempSync(path.join(tmpdir(), "rv-tests-"));
+    const dir = path.join(root, "ECON202 Macro", "Exams");
+    mkdirSync(dir, { recursive: true });
+    for (const f of ["Midterm 2024.pdf", "Midterm 2024 solutions.pdf", "Lecture 3.pdf", "Quiz 2.pdf"]) writeFileSync(path.join(dir, f), "%PDF");
+    process.env.RIVENDELL_MATERIALS = root;
+    try {
+      expect((await post("/api/library/courses/macroeconomics-i", { kseCourse: "ECON202 Macro" }, "PATCH")).status).toBe(200);
+      const tests = await (await api("/api/library/courses/macroeconomics-i/tests")).json();
+      expect(tests.linked).toBe(true);
+      // the answer key and the lecture are not tests
+      expect(tests.items.map((x: { path: string; kind: string }) => `${x.path} ${x.kind}`).sort()).toEqual([
+        "Exams/Midterm 2024.pdf test",
+        "Exams/Quiz 2.pdf practice",
+      ]);
+
+      const t = await tab();
+      t.ws.send(JSON.stringify({ t: "start", topic: "Test: Midterm 2024", courseSlug: "macroeconomics-i", test: "Exams/Midterm 2024.pdf" }));
+      await t.waitFor("lesson", "Test: Midterm 2024");
+      const course = await (await api("/api/library/courses/macroeconomics-i")).json();
+      expect(course.topics.map((x: { title: string }) => x.title)).not.toContain("Test: Midterm 2024");
+      t.ws.close();
+    } finally {
+      delete process.env.RIVENDELL_MATERIALS;
+    }
   });
 });

@@ -32,7 +32,11 @@ export type MaterialsStatus = {
   check: MaterialsCheck | null;
 };
 
+/** A sample test or past exam in the course's materials. */
+export type TestFile = { path: string; name: string; section: string; kind: "test" | "practice" };
+
 export const api = {
+  tests: (slug: string) => get<{ linked: boolean; items: TestFile[] }>(`/api/library/courses/${slug}/tests`),
   materials: (slug: string) => get<MaterialsStatus>(`/api/library/courses/${slug}/materials`),
   checkMaterials: (slug: string) => send<{ check: MaterialsCheck }>(`/api/library/courses/${slug}/materials`, "POST", {}),
   linkMaterials: (slug: string, kseCourse: string) => send<unknown>(`/api/library/courses/${slug}`, "PATCH", { kseCourse }),

@@ -662,6 +662,14 @@ export function App() {
                   const slug = view.slug;
                   askStart(t, (d) => startInCourse(slug, t, undefined, d));
                 }}
+                onStartTest={(test) => {
+                  // no depth to choose: the plan is the test's questions, to untick the ones not needed
+                  const title = `Test: ${test.name.replace(/\.(pdf|md)$/i, "")}`;
+                  setPlan(null);
+                  conn.current?.send({ t: "start", topic: title, courseSlug: view.slug, test: test.path });
+                  go({ k: "lesson" });
+                  setStartFlow({ stage: "plan", title, depth: "standard" });
+                }}
                 onStartSession={(topics) => {
                   const slug = view.slug;
                   const title = topics.join(", ");

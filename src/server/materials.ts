@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { readPlace } from "./place";
 
-export type MaterialKind = "lecture" | "seminar" | "answers" | "syllabus" | "homework" | "practice" | "notes" | "other";
+export type MaterialKind = "lecture" | "seminar" | "answers" | "syllabus" | "homework" | "test" | "practice" | "notes" | "other";
 export type Material = { path: string; name: string; section: string; kind: MaterialKind };
 
 const EXTENSIONS = new Set([".pdf", ".md"]);
@@ -18,6 +18,8 @@ export function classify(name: string): MaterialKind {
   if (/lecture|лекц|slides/.test(n)) return "lecture";
   if (/seminar|семінар|practice session|tutorial/.test(n)) return "seminar";
   if (/^hw|homework|assignment|дз/.test(n)) return "homework";
+  // sample tests and past exams ("testing" in a lecture title is not one)
+  if (/exam|midterm|mid-term|(^|[^a-z])tests?([^a-z]|$)|mock|тест|контрольн|іспит|екзамен/.test(n)) return "test";
   if (/practice|quiz|^sq\d/.test(n)) return "practice";
   if (n.endsWith(".md")) return "notes";
   return "other";

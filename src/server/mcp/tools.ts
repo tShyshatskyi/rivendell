@@ -596,8 +596,8 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "materials_list",
     {
       description:
-        "List the course materials (lecture slides, seminars, answer keys, syllabus, homework) with their kind. Read them with materials_read to find the right slide, then show it with board_slide. Files of kind [answers] are reference solutions: use them to check work, never show them to the student.",
-      inputSchema: { kind: z.enum(["lecture", "seminar", "answers", "syllabus", "homework", "practice", "notes", "other"]).optional() },
+        "List the course materials (lecture slides, seminars, answer keys, syllabus, homework, sample tests and past exams) with their kind. Read them with materials_read to find the right slide, then show it with board_slide. Files of kind [answers] are reference solutions: use them to check work, never show them to the student.",
+      inputSchema: { kind: z.enum(["lecture", "seminar", "answers", "syllabus", "homework", "test", "practice", "notes", "other"]).optional() },
     },
     ({ kind }) =>
       guarded(async () => {

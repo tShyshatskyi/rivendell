@@ -1,6 +1,6 @@
 // One course: its topics (start a lesson on one) and its saved practices (open one to review).
 import { useCallback, useEffect, useState } from "react";
-import { api, type CourseDetail } from "./api";
+import { api, type CourseDetail, type TestFile } from "./api";
 import { durationText, practiceDate } from "./format";
 import { MaterialsBox } from "./MaterialsBox";
 import { EntSprite } from "../ent/EntSprite";
@@ -14,6 +14,8 @@ export function CoursePage(props: {
   /** Opens the start window (how deep, then the tutor's plan) for one topic, or for several in one lesson. */
   onStart(topic: string): void;
   onStartSession(topics: string[]): void;
+  /** Works through a sample test from the materials with the tutor, question by question. */
+  onStartTest(test: TestFile): void;
   onReview(sessionId: string): void;
   onContinue(sessionId: string): void;
   /** Goes up when the library changed: load the course again. */
@@ -78,6 +80,11 @@ export function CoursePage(props: {
   useEffect(() => {
     void load();
   }, [load, props.version]);
+  /** The course's sample tests and past exams (null until loaded or when no materials are linked). */
+  const [tests, setTests] = useState<TestFile[] | null>(null);
+  useEffect(() => {
+    api.tests(props.slug).then((r) => setTests(r.linked ? r.items : null), () => setTests(null));
+  }, [props.slug, props.version, course?.kseCourse]);
 
   const add = async () => {
     if (!newTopic.trim()) return;
@@ -248,6 +255,30 @@ export function CoursePage(props: {
             </button>
           </form>
         </section>
+
+        {tests && (
+          <section className="course-section">
+            <h3>Tests</h3>
+            {tests.length === 0 ? (
+              <p className="hint">No sample tests or past exams found in the materials (files named like “Midterm”, “Quiz”, “Practice test”).</p>
+            ) : (
+              <p className="hint">Go through a sample test with the tutor: you answer each question first, then it explains why, and makes a similar one if you want.</p>
+            )}
+            <ul className="practice-list">
+              {tests.map((t) => (
+                <li key={t.path}>
+                  <div>
+                    <div className="topic-title">{t.name.replace(/\.(pdf|md)$/i, "")}</div>
+                    {t.section && <div className="topic-meta">{t.section}</div>}
+                  </div>
+                  <button type="button" className="primary" onClick={() => props.onStartTest(t)}>
+                    Work through
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="course-section">
           <h3>Practice</h3>

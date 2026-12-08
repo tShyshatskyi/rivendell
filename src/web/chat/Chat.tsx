@@ -247,6 +247,14 @@ export function Chat(props: {
                 My space
               </button>
             )}
+            <button
+              className="ghost"
+              disabled={busy || props.inLesson === false}
+              onClick={() => props.onAction("similar")}
+              title="A new question like the last one, with other numbers, to try on your own"
+            >
+              Similar
+            </button>
             <button className="ghost" disabled={busy} onClick={() => props.onAction("rephrase")}>
               Explain differently
             </button>

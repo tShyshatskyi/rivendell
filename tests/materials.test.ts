@@ -29,6 +29,10 @@ describe("classify", () => {
     ["Macro_I_Syllabus_26_27.pdf", "syllabus"],
     ["HW2.pdf", "homework"],
     ["SQ03_practice.pdf", "practice"],
+    ["Midterm_2024_sample.pdf", "test"],
+    ["Practice test 2.pdf", "test"],
+    ["Hypothesis testing.pdf", "other"],
+    ["Midterm_2024_solutions.pdf", "answers"],
     ["random.pdf", "other"],
   ])("%s → %s", (name, kind) => expect(classify(name)).toBe(kind));
 });
