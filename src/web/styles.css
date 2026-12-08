@@ -650,3 +650,28 @@ button.bar-show { position: fixed; top: 6px; right: 8px; z-index: 30; width: 30p
 button.bar-show:hover:not(:disabled) { background: #fff; border-color: var(--moss); }
 .topbar .status { margin-left: 0; }
 .topbar { gap: 10px; }
+/* the window every lesson starts with */
+.start-dialog { width: min(520px, 100%); }
+.start-title h2 { margin: 2px 0 0; font-size: 20px; color: var(--forest); line-height: 1.25; overflow-wrap: anywhere; }
+.start-kicker { font-size: 13px; color: var(--muted); }
+.start-dialog h3 { font-size: 15px; margin: 14px 0 8px; color: var(--ink); }
+.start-depths { display: flex; flex-direction: column; gap: 8px; }
+button.start-depth { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; padding: 11px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; }
+button.start-depth.on { border-color: var(--forest-2); background: #f6faf3; }
+.start-radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #b9b39f; flex: none; margin-top: 1px; }
+.start-depth.on .start-radio { border-color: var(--forest-2); background: var(--forest-2); box-shadow: inset 0 0 0 4px #fff; }
+.start-depth-text { display: flex; flex-direction: column; gap: 2px; }
+.start-depth-name { font-weight: 600; font-size: 15px; }
+.start-depth-hint { font-size: 13.5px; color: var(--muted); }
+.start-wait { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 0 12px; color: var(--muted); }
+.start-wait p { margin: 0; animation: pulse 1.6s infinite; }
+.start-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.start-parts label { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; border: 1px solid var(--line); background: #fff; }
+.start-parts label:hover { border-color: var(--moss); }
+.start-parts label.off { background: transparent; color: var(--muted); }
+.start-parts label.off .start-part-title { text-decoration: line-through; }
+.start-parts input { accent-color: var(--forest-2); width: 16px; height: 16px; margin: 0; flex: none; position: relative; top: 2px; }
+.start-part-kind { font-size: 12px; color: var(--muted); flex: none; min-width: 64px; }
+.start-part-title { font-size: 14.5px; }
+.start-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 22px 16px; border-top: 1px solid var(--line); flex: none; }
+.start-depth-chosen { font-size: 13px; color: var(--muted); }

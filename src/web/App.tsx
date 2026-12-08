@@ -15,6 +15,7 @@ import { fullscreenSupported, isFullscreen, onFullscreenChange, toggleFullscreen
 import { clampChatWidth, readChatWidth, writeChatWidth } from "./chatWidth";
 import { Settings } from "./settings/Settings";
 import { Setup, type SetupInfo } from "./setup/Setup";
+import { StartDialog, type StartFlow } from "./library/StartDialog";
 import { needsPairing } from "./settings/needsPairing";
 import { Home } from "./library/Home";
 import { CoursePage } from "./library/CoursePage";
@@ -372,6 +373,14 @@ export function App() {
     go({ k: "lesson" });
   };
 
+  /** The window every lesson starts with: the depth, then the tutor's plan to untick parts of, then Start. */
+  const [startFlow, setStartFlow] = useState<StartFlow | null>(null);
+  const launch = useRef<((d: Depth) => void) | null>(null);
+  const askStart = (title: string, start: (d: Depth) => void) => {
+    launch.current = start;
+    setStartFlow({ stage: "depth", title });
+  };
+
   const doAction = (action: LessonAction, confidence?: 1 | 2 | 3 | 4, answer?: string) => {
     setWait(null);
     // the tutor looks at the task frame, or at what was written on the board since the last check when there is no
@@ -638,7 +647,7 @@ export function App() {
                 onResume={continuePractice}
                 handedOver={handedOver}
                 version={libVersion}
-                onQuickLesson={quickStart}
+                onQuickLesson={(t, kse) => askStart(t, (d) => quickStart(t, kse, d))}
               />
             )}
             {view.k === "course" && (
@@ -646,8 +655,15 @@ export function App() {
                 slug={view.slug}
                 kseCourses={courses.map((c) => c.name)}
                 onBack={() => go({ k: "home" })}
-                onStart={(t, d) => startInCourse(view.slug, t, undefined, d)}
-                onStartSession={(s) => startInCourse(view.slug, s.topics.join(", "), s)}
+                onStart={(t) => {
+                  const slug = view.slug;
+                  askStart(t, (d) => startInCourse(slug, t, undefined, d));
+                }}
+                onStartSession={(topics) => {
+                  const slug = view.slug;
+                  const title = topics.join(", ");
+                  askStart(title, (d) => startInCourse(slug, title, { topics, depth: d }));
+                }}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
                 onContinue={(id) => continuePractice(view.slug, id)}
                 version={libVersion}
@@ -658,7 +674,10 @@ export function App() {
                 slug={view.slug}
                 sessionId={view.id}
                 onBack={() => go({ k: "course", slug: view.slug })}
-                onPractiseAgain={(t) => startInCourse(view.slug, t)}
+                onPractiseAgain={(t) => {
+                  const slug = view.slug;
+                  askStart(t, (d) => startInCourse(slug, t, undefined, d));
+                }}
                 onContinue={() => continuePractice(view.slug, view.id)}
               />
             )}
@@ -676,6 +695,24 @@ export function App() {
             setSettingsOpen(false);
             void openSetup(false);
           }}
+        />
+      )}
+      {startFlow && (
+        <StartDialog
+          flow={startFlow}
+          plan={startFlow.stage === "plan" ? plan : null}
+          error={startFlow.stage === "plan" && status === "error" ? (detail ?? "The tutor couldn't start.") : null}
+          onContinue={(d) => {
+            setPlan(null);
+            launch.current?.(d);
+            setStartFlow({ ...startFlow, stage: "plan", depth: d });
+          }}
+          onSkip={(item, skip) => conn.current?.send({ t: "plan_skip", item, skip })}
+          onGo={() => {
+            conn.current?.send({ t: "plan_go" });
+            setStartFlow(null);
+          }}
+          onClose={() => setStartFlow(null)}
         />
       )}
       {setup && (

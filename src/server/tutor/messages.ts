@@ -90,7 +90,11 @@ export function startPrompt(
       session.topics.map((t, i) => `${i + 1}. ${t}`).join("\n") +
       `\n${how}\nFirst make the session plan with plan_set, so I can untick the parts I don't need (its minutes are rough estimates).`
     : `${how}\nFirst make a session plan with plan_set, so I can untick the parts I don't need (its minutes are rough estimates).`;
-  const base = `Start a lesson on: ${topic}. ${plan} Then ask me 1-2 quick questions about what I already know, and begin.`;
+  const base =
+    `Start a lesson on: ${topic}. ${plan} In this first turn do only that: call plan_set (after looking at the materials, ` +
+    `if this lesson has any), then end your turn with one short sentence. Don't ask questions, draw or teach yet: I see the plan in a ` +
+    `window, untick what I don't need and press Start. My next message begins with [GO]; then ask me 1-2 quick questions ` +
+    `about what I already know, and begin.`;
   if (!course) return base;
   return (
     `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked: call materials_list, ` +

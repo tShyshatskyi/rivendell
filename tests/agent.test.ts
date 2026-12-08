@@ -119,6 +119,9 @@ describe("buildActionPrompt", () => {
     const quick = startPrompt("Elasticity");
     expect(quick.indexOf("plan_set")).toBeLessThan(quick.indexOf("quick questions"));
     expect(quick).toContain("untick");
+    // the first turn is only the plan; the lesson begins after the student's [GO]
+    expect(quick).toContain("[GO]");
+    expect(quick).toMatch(/Don't ask questions, draw or teach yet/);
     expect(startPrompt("Elasticity", undefined, undefined, [], "overview")).toContain("Depth: overview");
   });
   it("start prompt points the tutor at each topic's materials when the course check found them", () => {

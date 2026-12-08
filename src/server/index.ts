@@ -600,6 +600,18 @@ export async function startServer(
         );
         return;
       }
+      case "plan_go": {
+        if (!agent || !planStore.plan) return;
+        const skipped = planStore.plan.items.filter((i) => i.skip).map((i) => `"${i.title}"`);
+        // the [PLAN] notes already carry each unticked part; [GO] says the plan is settled
+        pendingNotes = pendingNotes.filter((n) => !n.startsWith("[PLAN] item "));
+        void agent.send(
+          withGuess(
+            `[GO] I've looked at the plan.${skipped.length ? ` Leave out ${skipped.join(", ")}: I don't need ${skipped.length === 1 ? "it" : "them"}.` : " Keep all of it."} Start now: your 1-2 opening questions, then teach.`,
+          ),
+        );
+        return;
+      }
       case "choice": {
         const picked = hub.pickChoice(m.index);
         if (!picked) return;

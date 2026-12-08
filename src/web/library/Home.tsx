@@ -5,8 +5,6 @@ import { api, type Library } from "./api";
 import { CourseCard } from "./CourseCard";
 import { moveItem } from "./reorder";
 import { practiceDate } from "./format";
-import type { Depth } from "../../shared/protocol";
-import { DepthPicker, saveDepth, savedDepth } from "./DepthPicker";
 
 export function Home(props: {
   kseCourses: string[];
@@ -20,11 +18,11 @@ export function Home(props: {
   /** Goes up when the library changed (here, on the other computer, or in Settings): load it again. */
   version: number;
   /** A lesson on any topic, outside the courses (it is kept in "Quick lessons"). */
-  onQuickLesson(topic: string, kseCourse: string | undefined, depth: Depth): void;
+  /** Opens the start window (how deep, then the plan). */
+  onQuickLesson(topic: string, kseCourse: string | undefined): void;
 }) {
   const [quick, setQuick] = useState("");
   const [quickKse, setQuickKse] = useState("");
-  const [depth, setDepthState] = useState<Depth>(savedDepth);
   const [lib, setLib] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -176,7 +174,7 @@ export function Home(props: {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (quick.trim()) props.onQuickLesson(quick.trim(), quickKse || undefined, depth);
+              if (quick.trim()) props.onQuickLesson(quick.trim(), quickKse || undefined);
             }}
           >
             <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="A topic, a lecture or a chapter, e.g. Nash equilibrium" aria-label="Topic" />
@@ -190,14 +188,6 @@ export function Home(props: {
                 ))}
               </select>
             )}
-            <DepthPicker
-              compact
-              value={depth}
-              onChange={(d) => {
-                setDepthState(d);
-                saveDepth(d);
-              }}
-            />
             <button className="primary" type="submit" disabled={!quick.trim()}>
               Start lesson
             </button>

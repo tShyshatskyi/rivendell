@@ -305,8 +305,15 @@ The top bar shows where you are (*course › topic*); away from the lesson, it t
 
 ### 7. How deep, planned sessions and the wrap-up
 
-There is **no time limit**. Before each lesson you choose **how deep** to go (on the course page, or next to the topic
-of a quick lesson on Home):
+Every **Start lesson** opens one window:
+
+1. **How deep?** Pick a depth (below) and press **Continue**.
+2. The tutor makes the lesson's plan, and only the plan (10–20 seconds). The window shows **What you'll go through**:
+   warm-up, explanations, practice, wrap-up, each named by what it covers.
+3. **Untick what you don't need**: the tutor leaves it out. Press **Start**, and only then does the tutor begin, with
+   one or two questions about what you already know.
+
+There is **no time limit**. The depths:
 
 | Depth | What the tutor does |
 |---|---|
@@ -316,13 +323,11 @@ of a quick lesson on Home):
 
 The tutor takes as long as that depth needs and never quietly skips a part: if something is left out, it says so.
 
-1. On a course page press **Plan a session**.
-2. Tick the topics for this session, and untick what you already know. Press **Start session**.
-3. The tutor makes a plan first thing (warm-up, explanations, practice, wrap-up). It shows above the chat; items are
-   ticked off as you go, and the tutor rebuilds the plan if it turns out wrong for you.
-   **Don't need a part?** Untick it in the plan, at the start or any time later, and the tutor leaves it out. Tick it
-   again to put it back. This works in every lesson, not just planned sessions.
-4. **The wrap-up** is short for you: 2–3 quick questions with options. The tutor writes the lesson's summary itself:
+1. **Several topics in one lesson:** on a course page press **Plan a session**, tick the topics and press **Start
+   session**; the same window opens.
+2. **During the lesson** the plan stays above the chat; items are ticked off as you go, and the tutor rebuilds the plan
+   if it turns out wrong for you. You can still untick a part there (or tick it again to put it back).
+3. **The wrap-up** is short for you: 2–3 quick questions with options. The tutor writes the lesson's summary itself:
    the ideas, the formulas, the graph to remember, a worked example, how far each topic got and your weak spots. You
    find it on the lesson's page (step 9).
 

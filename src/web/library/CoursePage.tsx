@@ -1,7 +1,5 @@
 // One course: its topics (start a lesson on one) and its saved practices (open one to review).
 import { useCallback, useEffect, useState } from "react";
-import type { Depth, SessionRequest } from "../../shared/protocol";
-import { DepthPicker, saveDepth, savedDepth } from "./DepthPicker";
 import { api, type CourseDetail } from "./api";
 import { durationText, practiceDate } from "./format";
 import { MaterialsBox } from "./MaterialsBox";
@@ -13,8 +11,9 @@ export function CoursePage(props: {
   slug: string;
   kseCourses: string[];
   onBack(): void;
-  onStart(topic: string, depth: Depth): void;
-  onStartSession(s: SessionRequest): void;
+  /** Opens the start window (how deep, then the tutor's plan) for one topic, or for several in one lesson. */
+  onStart(topic: string): void;
+  onStartSession(topics: string[]): void;
   onReview(sessionId: string): void;
   onContinue(sessionId: string): void;
   /** Goes up when the library changed: load the course again. */
@@ -26,12 +25,6 @@ export function CoursePage(props: {
   const [freshTitles, setFreshTitles] = useState<string[]>([]);
   /** Planning a session: the ticked topic ids and the length; null when not planning. */
   const [planning, setPlanning] = useState<{ picked: Set<string> } | null>(null);
-  /** How deep the next lesson goes (asked before every start; there is no time limit). */
-  const [depth, setDepthState] = useState<Depth>(savedDepth);
-  const setDepth = (d: Depth) => {
-    setDepthState(d);
-    saveDepth(d);
-  };
   const togglePick = (id: string) =>
     setPlanning((p) => {
       if (!p) return p;
@@ -43,7 +36,10 @@ export function CoursePage(props: {
   const startSession = () => {
     if (!planning || !course) return;
     const topics = course.topics.filter((t) => planning.picked.has(t.id)).map((t) => t.title);
-    if (topics.length) props.onStartSession({ topics, depth });
+    if (topics.length) {
+      setPlanning(null);
+      props.onStartSession(topics);
+    }
   };
   /** What is being renamed: the course ("course") or a topic id, with the text typed so far. */
   const [editing, setEditing] = useState<{ what: string; text: string } | null>(null);
@@ -168,12 +164,10 @@ export function CoursePage(props: {
           </div>
           {planning && (
             <p className="hint">
-              Tick the topics for this session, in any number; untick what you already know. The tutor makes a plan for the time you choose and keeps it up to
-              date as you go.
+              Tick the topics to cover together in one lesson. Next you choose how deep, and see what the lesson will go through.
             </p>
           )}
           {course && course.topics.length === 0 && <p className="hint">No topics yet. Add the first one below.</p>}
-          {course && course.topics.length > 0 && <DepthPicker value={depth} onChange={setDepth} />}
           <ul className="topic-list">
             {course?.topics.map((t) => (
               <li
@@ -220,7 +214,7 @@ export function CoursePage(props: {
                 </span>
                 {!planning && (
                   <>
-                    <button type="button" className="primary" onClick={() => props.onStart(t.title, depth)}>
+                    <button type="button" className="primary" onClick={() => props.onStart(t.title)}>
                       Start lesson
                     </button>
                     <button type="button" className="ghost" title="Remove this topic (its practices stay)" aria-label={`Remove ${t.title}`} onClick={() => void remove(t.id)}>

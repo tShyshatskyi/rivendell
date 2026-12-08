@@ -104,6 +104,8 @@ export type ClientMsg =
   | { t: "my_space" }
   /** The student unticks (skip) or ticks again an item of the plan (1-based). */
   | { t: "plan_skip"; item: number; skip: boolean }
+  /** The student has looked at the plan the lesson starts with (and unticked what they don't need): begin. */
+  | { t: "plan_go" }
   /** The student's answer to a choice question. */
   | { t: "choice"; index: number }
   /** Put a page of a course PDF on the board, to write on it. */
