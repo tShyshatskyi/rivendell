@@ -298,7 +298,7 @@ The top bar shows where you are (*course › topic*); away from the lesson, it t
 
 | Button | What it does |
 |---|---|
-| **▴ Hide bar** | More room for the board. A slim **▾ Show bar** strip stays at the top of every screen; click it to bring the bar back. |
+| **⌃** (right end) | Hide the bar for more room, as in Google Docs. A small **⌄** in the top right corner brings it back; **Ctrl+Shift+F** does both. |
 | **⛶** | Full screen. |
 | **⇢** | Continue this lesson on your other computer (step 13). |
 | **⚙** | Settings (step 11). |

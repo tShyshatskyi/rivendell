@@ -79,6 +79,17 @@ export function App() {
       writePref(localStorage, "rivendell.barHidden", h ? "0" : "1");
       return !h;
     });
+  // Ctrl+Shift+F hides and shows the bar, as in Google Docs
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyF") {
+        e.preventDefault();
+        toggleBar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const canFullscreen = fullscreenSupported(document);
   const [fullscreen, setFullscreen] = useState(() => isFullscreen(document));
   useEffect(() => onFullscreenChange(document, () => setFullscreen(isFullscreen(document))), []);
@@ -424,9 +435,9 @@ export function App() {
   return (
     <div className={`app${barHidden ? " bar-hidden" : ""}${role === "board" ? " role-board" : ""}${role === "desk" ? " role-desk" : ""}`}>
       {barHidden && role !== "board" && (
-        // the way back, on every screen: a small tab where the bar was
-        <button type="button" className="bar-tab" onClick={toggleBar} title="Show Rivendell's bar again (Home, Settings, full screen)">
-          ▾ Show bar
+        // the way back, on every screen, the way Google Docs does it: a small chevron in the top right corner
+        <button type="button" className="bar-show" onClick={toggleBar} title="Show the bar (Ctrl+Shift+F)" aria-label="Show the bar">
+          <Chevron down />
         </button>
       )}
       <header className="topbar">
@@ -463,9 +474,6 @@ export function App() {
             ⇢
           </button>
         )}
-        <button className="side-switch labelled" type="button" onClick={toggleBar} title="Hide this bar to give the board more room. A ▾ tab at the top brings it back.">
-          ▴ Hide bar
-        </button>
         {canFullscreen && (
           <button
             className="side-switch"
@@ -490,6 +498,9 @@ export function App() {
             </button>
           )}
         </div>
+        <button type="button" className="bar-hide" onClick={toggleBar} title="Hide the bar for more room (Ctrl+Shift+F)" aria-label="Hide the bar">
+          <Chevron />
+        </button>
       </header>
       <main className={`main ${chatSide === "right" ? "chat-right" : ""}`} style={{ ["--chat-w" as string]: `${chatWidth}px` }}>
         <Chat
@@ -693,5 +704,14 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+/** A chevron for hiding (up) and showing (down) the bar. */
+function Chevron(props: { down?: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={props.down ? "M6 9l6 6 6-6" : "M6 15l6-6 6 6"} />
+    </svg>
   );
 }

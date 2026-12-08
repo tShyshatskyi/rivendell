@@ -643,5 +643,10 @@ button.big { min-height: 42px; padding: 0 22px; font-size: 15px; font-weight: 60
 .setup-ent { background: none; width: 96px; height: 130px; overflow: hidden; }
 .account-add { margin-top: 10px; }
 /* the bar hidden: a slim strip keeps the way back on every screen, without covering the board's own buttons */
-button.bar-tab { flex: none; display: block; width: 100%; min-height: 0; height: 22px; padding: 0; border: 0; border-radius: 0; background: var(--forest); color: rgba(246, 241, 227, 0.8); font-size: 12px; line-height: 22px; letter-spacing: 0.2px; }
-button.bar-tab:hover:not(:disabled) { background: var(--forest-2); color: #fff; }
+/* hide / show the bar, the Google Docs way: a chevron at the bar's right end; hidden, a small chevron in the corner */
+button.bar-hide { flex: none; width: 32px; min-height: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0; background: transparent; color: rgba(246, 241, 227, 0.85); }
+button.bar-hide:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); color: #fff; }
+button.bar-show { position: fixed; top: 6px; right: 8px; z-index: 30; width: 30px; min-height: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); color: var(--forest-2); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+button.bar-show:hover:not(:disabled) { background: #fff; border-color: var(--moss); }
+.topbar .status { margin-left: 0; }
+.topbar { gap: 10px; }
