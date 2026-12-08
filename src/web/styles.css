@@ -642,3 +642,6 @@ button.big { min-height: 42px; padding: 0 22px; font-size: 15px; font-weight: 60
 @media (max-width: 560px) { .setup-card { padding: 20px 18px; } .setup-ent { display: none; } .setup-steps li { font-size: 12px; } }
 .setup-ent { background: none; width: 96px; height: 130px; overflow: hidden; }
 .account-add { margin-top: 10px; }
+/* the bar hidden: a slim strip keeps the way back on every screen, without covering the board's own buttons */
+button.bar-tab { flex: none; display: block; width: 100%; min-height: 0; height: 22px; padding: 0; border: 0; border-radius: 0; background: var(--forest); color: rgba(246, 241, 227, 0.8); font-size: 12px; line-height: 22px; letter-spacing: 0.2px; }
+button.bar-tab:hover:not(:disabled) { background: var(--forest-2); color: #fff; }

@@ -423,6 +423,12 @@ export function App() {
 
   return (
     <div className={`app${barHidden ? " bar-hidden" : ""}${role === "board" ? " role-board" : ""}${role === "desk" ? " role-desk" : ""}`}>
+      {barHidden && role !== "board" && (
+        // the way back, on every screen: a small tab where the bar was
+        <button type="button" className="bar-tab" onClick={toggleBar} title="Show Rivendell's bar again (Home, Settings, full screen)">
+          ▾ Show bar
+        </button>
+      )}
       <header className="topbar">
         <button type="button" className="brand" onClick={() => go({ k: "home" })} title="Home: your courses and progress">
           <span className="logo" aria-hidden>
@@ -457,8 +463,8 @@ export function App() {
             ⇢
           </button>
         )}
-        <button className="side-switch" type="button" onClick={toggleBar} title="Hide this top bar to give the board more room" aria-label="Hide the top bar">
-          ▴
+        <button className="side-switch labelled" type="button" onClick={toggleBar} title="Hide this bar to give the board more room. A ▾ tab at the top brings it back.">
+          ▴ Hide bar
         </button>
         {canFullscreen && (
           <button
@@ -608,18 +614,6 @@ export function App() {
                 setSlidesOpen(false);
               }}
             />
-          )}
-          {barHidden && (
-            <div className="view-pill">
-              <button type="button" onClick={toggleBar} title="Show Rivendell's top bar again">
-                ▾ Show top bar
-              </button>
-              {canFullscreen && (
-                <button type="button" onClick={() => void toggleFullscreen(document)} title={fullscreen ? "Leave full screen" : "Full screen: hide the browser too"}>
-                  {fullscreen ? "⤡ Exit full screen" : "⛶ Full screen"}
-                </button>
-              )}
-            </div>
           )}
         </Board>
         {view.k !== "lesson" && role !== "board" && (
