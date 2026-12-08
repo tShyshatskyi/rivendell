@@ -16,7 +16,7 @@ import { isDepth, PlanStore, planText, sessionRequestOk } from "./plan";
 import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
-import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt } from "./tutor/messages";
+import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt, type ClassContext } from "./tutor/messages";
 import { materialUrl, SLIDE_H, SLIDE_W, withLayout } from "./mcp/tools";
 import { Screens } from "./screens";
 import { ensureCourse, libraryRoot, slugify } from "./library";
@@ -25,7 +25,7 @@ import { classify, listCourses, listMaterials, materialsRoot, resolveMaterial } 
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
-import { BOARD_LIMIT, SessionRecorder, addTopic, courseProgress, readCourseProgress, stageFor, withPractised, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
+import { BOARD_LIMIT, SessionRecorder, addTopic, classOutline, courseProgress, readCourseProgress, stageFor, withPractised, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
 import { computeStats } from "./stats";
 import { BEAT_MS, Presence, type HandOver } from "./presence";
 import { currentLibrary, moveDeviceFiles, readPlace, useLibrary, writePlace } from "./place";
@@ -409,6 +409,16 @@ export async function startServer(
     send(entMsg);
     send(lessonMsg);
     beat();
+    // a lesson on one class of the syllabus (a continued one is found by its title, the lesson's topic)
+    const klass = libCourse?.classes?.find((k) => (session?.classId ? k.id === session.classId : !!saved && k.title === newTopic));
+    const cls: ClassContext | undefined = klass && {
+      title: klass.title,
+      when: klass.when,
+      brief: klass.brief,
+      sources: klass.sources,
+      readings: klass.readings,
+      outline: classOutline(libCourse!.classes!, klass.id),
+    };
     let resumeText: string | null = null;
     if (saved) {
       chatLog = [...saved.chat];
@@ -435,6 +445,7 @@ export async function startServer(
         frames: frames.map((f) => f.name ?? f.id),
         plan: planStore.plan ? planText(planStore.plan) : undefined,
         course: course?.name,
+        cls,
       });
     }
     lesson = { cwd: workspace, dirs: course ? [course.dir] : [] };
@@ -443,7 +454,7 @@ export async function startServer(
     const topicSources = (libCourse?.topics ?? [])
       .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
       .map((t) => ({ topic: t.title, sources: t.sources! }));
-    await launchTutor(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth));
+    await launchTutor(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth, cls));
   }
 
   /** An error from the tutor; when it is the account's limit, it offers another signed-in Claude account. */
@@ -867,7 +878,7 @@ export async function startServer(
           linked: !!course.kseCourse,
           found: !!dir,
           lastChecked: seen?.checked ?? null,
-          pending: diff ? { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length, firstCheck: !seen } : null,
+          pending: diff ? { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length, firstCheck: !seen, noClasses: !course.classes?.length } : null,
           check: curator.status(slug),
         });
       }

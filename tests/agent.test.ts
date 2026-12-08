@@ -96,7 +96,7 @@ describe("buildActionPrompt", () => {
     expect(p).toContain("- Try it: shift IS");
     expect(p).toContain("▶ [explain] IS curve");
     expect(p).toContain("Do not redraw");
-    expect(p).toContain("materials_list");
+    expect(p).toContain("materials_read");
     expect(resumePrompt({ topic: "x", when: "y", transcript: "", frames: [] })).toContain("plan_set");
   });
   it("system prompt covers the core rules", () => {

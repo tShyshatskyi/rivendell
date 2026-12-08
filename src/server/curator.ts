@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { coursesDir, readCourse } from "./courses";
+import { coursesDir, readCourse, setClasses } from "./courses";
 import { listMaterials, resolveMaterial } from "./materials";
 import { diffMaterials, mergeTopics, readSeen, snapshotMaterials, writeSeen, type MaterialsDiff, type ProposedTopic, type Snapshot } from "./materialsWatch";
 import { pdfText } from "./pdftext";
@@ -41,15 +41,16 @@ const fmt = (items: { path: string; kind: string }[]) =>
     .join("\n") + (items.length > LIST_LIMIT ? `\n- …and ${items.length - LIST_LIMIT} more (see materials_list)` : "");
 
 /** The instruction for one check. */
-export function curatorPrompt(courseTitle: string, diff: MaterialsDiff, first: boolean): string {
+export function curatorPrompt(courseTitle: string, diff: MaterialsDiff, first: boolean, noClasses = false): string {
   const parts = [`Course: "${courseTitle}".`];
-  if (first) parts.push(`This is the first check of this course: build the topic list from the syllabus and the lectures. The course has ${diff.added.length} files:\n${fmt(diff.added)}`);
+  if (first) parts.push(`This is the first check of this course: build the topic list and the classes from the syllabus and the lectures. The course has ${diff.added.length} files:\n${fmt(diff.added)}`);
   else {
+    if (noClasses) parts.push("This course has topics but no classes yet: build the classes from the syllabus and every week's materials (materials_list shows them all), with a brief for each class that has already taken place.");
     if (diff.added.length) parts.push(`New files since the last check:\n${fmt(diff.added)}`);
     if (diff.changed.length) parts.push(`Changed files:\n${fmt(diff.changed)}`);
     if (diff.removed.length) parts.push(`Removed files:\n${diff.removed.slice(0, LIST_LIMIT).map((p) => `- ${p}`).join("\n")}`);
   }
-  parts.push("Update the topics, then call course_finish.");
+  parts.push("Update the topics and the classes (with the briefs of new or changed classes), then call course_finish.");
   return parts.join("\n\n");
 }
 
@@ -66,7 +67,7 @@ export function registerCuratorTools(
   server.registerTool(
     "materials_read",
     {
-      description: "Read the text of a material: PDF pages or a .md file. Read only a few pages: enough to know what it covers.",
+      description: "Read the text of a material: PDF pages or a .md file. For topics a few pages are enough; for a class brief read the lecture slides and the seminar sheet through.",
       inputSchema: { file: z.string(), pages: z.string().optional().describe('e.g. "1-3" (max 15)') },
     },
     async ({ file, pages }) => {
@@ -118,6 +119,67 @@ export function registerCuratorTools(
     },
   );
   server.registerTool(
+    "course_classes",
+    { description: "The course's current classes (syllabus order), with their topics, sources and whether they have a brief.", inputSchema: {} },
+    () => {
+      const c = readCourse(ctx.slug);
+      if (!c) return fail("The course is gone.");
+      if (!c.classes?.length) return ok("No classes yet.");
+      return ok(
+        c.classes
+          .map((k, i) => `${i + 1}. ${k.title}${k.when ? ` (${k.when})` : ""}: ${k.summary}\n   topics: ${k.topics.join("; ") || "none"}\n   sources: ${k.sources.join("; ")}${k.readings?.length ? `\n   readings: ${k.readings.join("; ")}` : ""}\n   brief: ${k.brief ? `${k.brief.length} chars` : "none"}`)
+          .join("\n"),
+      );
+    },
+  );
+  server.registerTool(
+    "course_set_classes",
+    {
+      description:
+        "Set the complete list of the syllabus classes, in order. Keep a class's exact title to keep it. A class sent without `brief` keeps the brief it had.",
+      inputSchema: {
+        classes: z
+          .array(
+            z.object({
+              title: z.string().min(1),
+              when: z.string().optional(),
+              summary: z.string().min(1),
+              topics: z.array(z.string()),
+              sources: z.array(z.string()),
+              readings: z.array(z.string()).optional(),
+              brief: z.string().optional(),
+            }),
+          )
+          .min(1)
+          .max(40),
+      },
+    },
+    ({ classes }) => {
+      try {
+        const known = new Set(listMaterials(ctx.materialsDir).map((m) => m.path));
+        const old = new Map((readCourse(ctx.slug)?.classes ?? []).map((k) => [k.title.trim().toLowerCase(), k.brief]));
+        const saved = setClasses(
+          ctx.slug,
+          classes.map((k) => ({
+            ...k,
+            sources: k.sources.filter((s) => known.has(s)),
+            readings: k.readings?.filter((s) => known.has(s)),
+            brief: k.brief?.trim() || old.get(k.title.trim().toLowerCase()) || undefined,
+          })),
+        );
+        const noBrief = saved.filter((k) => !k.brief).map((k) => k.title);
+        const noTopics = saved.filter((k) => !k.topics.length).map((k) => k.title);
+        return ok(
+          `Saved ${saved.length} classes.` +
+            (noTopics.length ? ` No known topic in: ${noTopics.join("; ")} (use the exact topic titles).` : "") +
+            (noBrief.length ? ` Without a brief: ${noBrief.join("; ")}.` : ""),
+        );
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+  server.registerTool(
     "course_finish",
     { description: "Finish the check with a 2-5 sentence summary for the student.", inputSchema: { summary: z.string().min(1) } },
     ({ summary }) => {
@@ -146,6 +208,8 @@ function saveCheck(slug: string, r: CheckResult) {
 }
 
 const TIME_LIMIT_MS = 10 * 60_000;
+/** Building every class's brief means reading every lecture through. */
+const CLASSES_TIME_LIMIT_MS = 30 * 60_000;
 
 /** Runs checks, one at a time. `makeAgent` gets the token its MCP endpoint is served under. */
 export class CuratorJobs {
@@ -199,7 +263,8 @@ export class CuratorJobs {
       return r;
     };
 
-    if (seen && !diff.added.length && !diff.changed.length && !diff.removed.length) {
+    const noClasses = !course.classes?.length;
+    if (seen && !noClasses && !diff.added.length && !diff.changed.length && !diff.removed.length) {
       writeSeen(slug, snap);
       return Promise.resolve(end({ state: "done", started, finished: new Date().toISOString(), summary: "Nothing new in the materials since the last check.", added: [] }));
     }
@@ -208,11 +273,12 @@ export class CuratorJobs {
       let timer: NodeJS.Timeout | undefined;
       try {
         run.agent = this.makeAgent(token, slug, materialsDir);
+        const limit = noClasses ? CLASSES_TIME_LIMIT_MS : TIME_LIMIT_MS;
         const timeout = new Promise<never>((_, rej) => {
-          timer = setTimeout(() => rej(new Error("The check took longer than 10 minutes and was stopped.")), TIME_LIMIT_MS);
+          timer = setTimeout(() => rej(new Error(`The check took longer than ${limit / 60_000} minutes and was stopped.`)), limit);
           timer.unref?.();
         });
-        await Promise.race([run.agent.run(curatorPrompt(course.title, diff, !seen)), timeout]);
+        await Promise.race([run.agent.run(curatorPrompt(course.title, diff, !seen, noClasses)), timeout]);
         if (!run.finish) throw new Error("The agent stopped before finishing the check. Try again.");
         writeSeen(slug, snap); // only a finished check counts: otherwise the same files come up next time
         return end({ state: "done", started, finished: new Date().toISOString(), summary: run.finish, added: run.added });

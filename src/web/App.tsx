@@ -686,6 +686,12 @@ export function App() {
                   const title = topics.join(", ");
                   askStart(title, (d) => startInCourse(slug, title, { topics, depth: d }));
                 }}
+                onStartClass={(k) => {
+                  const slug = view.slug;
+                  // a class with no known topic still needs one for the session: its own title
+                  const topics = k.topics.length ? k.topics : [k.title];
+                  askStart(k.title, (d) => startInCourse(slug, k.title, { topics, depth: d, classId: k.id }));
+                }}
                 onReview={(id) => go({ k: "review", slug: view.slug, id })}
                 onContinue={(id) => continuePractice(view.slug, id)}
                 version={libVersion}

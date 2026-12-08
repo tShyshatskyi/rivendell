@@ -63,7 +63,8 @@ export const DEPTHS: { id: Depth; label: string; hint: string }[] = [
 ];
 /** The title of a task's work frame (where the student writes, under the task's statement). */
 export const WORK_TITLE = "Your work";
-export type SessionRequest = { topics: string[]; depth: Depth };
+/** classId: a lesson on one class of the syllabus (its topics are `topics`). */
+export type SessionRequest = { topics: string[]; depth: Depth; classId?: string };
 
 export type ServerMsg =
   | { t: "board"; reqId: string; ops: BoardOp[] }

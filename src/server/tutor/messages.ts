@@ -44,7 +44,7 @@ export function answerPrompt(text: string): string {
 }
 
 /** The first message when a saved practice continues: what happened, what is on the board, where the plan stands. */
-export function resumePrompt(r: { topic: string; when: string; transcript: string; frames: string[]; plan?: string; course?: string; switched?: boolean }): string {
+export function resumePrompt(r: { topic: string; when: string; transcript: string; frames: string[]; plan?: string; course?: string; switched?: boolean; cls?: ClassContext }): string {
   const parts = [
     r.switched
       ? `We are in the middle of a lesson on: ${r.topic}. The app has just moved the tutor to another Claude account, so you are a fresh session: here is what happened.`
@@ -60,8 +60,10 @@ export function resumePrompt(r: { topic: string; when: string; transcript: strin
       ? "Carry on exactly where we stopped, without greeting me again: if my last message has no answer yet, answer it; otherwise go on with the next step. Don't repeat what was already said."
       : "Start with one short question that brings back the last idea, then continue with the next unfinished step.",
     r.course
-      ? `This lesson belongs to my course "${r.course}". Its materials are linked: use materials_list and materials_read as before.`
+      ? `This lesson belongs to my course "${r.course}". Its materials are linked. You are a fresh session, so before you teach the next ` +
+        `part, open the lecturer's slides for it with materials_read again: teach only what they cover, in their symbols, with their assumptions.`
       : "",
+    r.cls ? classText(r.cls) : "",
   ];
   return parts.filter(Boolean).join("\n\n");
 }
@@ -80,12 +82,17 @@ export function startPrompt(
   /** Material paths per topic, found by the course's materials check. */
   topicSources: { topic: string; sources: string[] }[] = [],
   depth: Depth = session?.depth ?? "standard",
+  cls?: ClassContext,
 ): string {
   const how =
     `${DEPTH_TEXT[depth]} There is no time limit: take as long as this depth needs. Never quietly simplify or skip a part ` +
     `of the topic; if something is left out, say so, and record it as not covered in lesson_summary. ` +
     `Parts I untick in the plan are my own choice: leave them out.`;
-  const plan = session
+  const plan = cls
+    ? `This lesson goes over one class of my course: "${cls.title}". It covers these topics:\n` +
+      (session?.topics ?? []).map((t, i) => `${i + 1}. ${t}`).join("\n") +
+      `\n${how}\nFirst make the session plan with plan_set, so I can untick the parts I don't need (its minutes are rough estimates).`
+    : session
     ? `This session covers these topics, in this order:\n` +
       session.topics.map((t, i) => `${i + 1}. ${t}`).join("\n") +
       `\n${how}\nFirst make the session plan with plan_set, so I can untick the parts I don't need (its minutes are rough estimates).`
@@ -97,13 +104,33 @@ export function startPrompt(
     `about what I already know, and begin.`;
   if (!course) return base;
   return (
-    `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked: call materials_list, ` +
-    `find the lecture slides and seminar answer keys for this topic, and teach in the course's notation and order. ` +
-    `Show the lecturer's key slides with board_slide where they help.` +
-    (topicSources.length
+    `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked. ` +
+    (cls
+      ? `${classText(cls)}\n\nBefore plan_set, open the class's lecture slides with materials_read (the pages the brief names) to see ` +
+        `their pictures and wording. The plan follows the lecture's order: the class's ideas, each with a worked example in the ` +
+        `lecturer's setup, then tasks modelled on the seminar problems. Show the lecturer's key slides with board_slide where they help.`
+      : `Before plan_set, call materials_list and read (materials_read) the lecturer's slides and the seminar or practice sheet ` +
+        `for this topic. Build the plan from them: the same content, in the lecture's order. A part that is only in a textbook ` +
+        `chapter and not in the slides or seminars gets "(beyond the course)" at the end of its title, so I can untick it. ` +
+        `Show the lecturer's key slides with board_slide where they help.`) +
+    (!cls && topicSources.length
       ? `\n\nWhere each topic is in the materials (start there):\n` + topicSources.map((t) => `- ${t.topic}: ${t.sources.join("; ")}`).join("\n")
       : "")
   );
+}
+
+/** One class of the syllabus as the tutor gets it: its brief and files, and the course around it in one line per class. */
+export type ClassContext = { title: string; when?: string; brief?: string; sources: string[]; readings?: string[]; outline: string };
+
+export function classText(c: ClassContext): string {
+  return [
+    `This lesson is on the class "${c.title}"${c.when ? ` (${c.when})` : ""}. Teach what this class taught, the way it was taught: ` +
+      `its content in its order, the lecturer's symbols, assumptions and examples, and tasks like its seminar problems with new ` +
+      `numbers and one step harder. Earlier classes are known ground: build on them. Later classes are not taught yet: don't use them.`,
+    c.brief ? `What the class covered (from its slides and seminar):\n${c.brief}` : `This class has no brief yet: read its lecture slides and seminar sheet first.`,
+    `Its files: ${c.sources.join("; ") || "none"}.` + (c.readings?.length ? ` Background reading (not the class's content): ${c.readings.join("; ")}.` : ""),
+    `The course, class by class (▶ = this one):\n${c.outline}`,
+  ].join("\n\n");
 }
 
 let cached: string | null = null;

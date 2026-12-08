@@ -1,6 +1,6 @@
-// One course: its topics (start a lesson on one) and its saved practices (open one to review).
+// One course: its classes and topics (start a lesson on one) and its saved practices (open one to review).
 import { useCallback, useEffect, useState } from "react";
-import { api, type CourseDetail } from "./api";
+import { api, type CourseClass, type CourseDetail } from "./api";
 import { durationText, practiceDate } from "./format";
 import { MaterialsBox } from "./MaterialsBox";
 import { EntSprite } from "../ent/EntSprite";
@@ -14,6 +14,8 @@ export function CoursePage(props: {
   /** Opens the start window (how deep, then the tutor's plan) for one topic, or for several in one lesson. */
   onStart(topic: string): void;
   onStartSession(topics: string[]): void;
+  /** Opens the start window for a lesson on one class of the syllabus. */
+  onStartClass(k: CourseClass): void;
   onReview(sessionId: string): void;
   onContinue(sessionId: string): void;
   /** Goes up when the library changed: load the course again. */
@@ -152,6 +154,43 @@ export function CoursePage(props: {
           />
         )}
         {error && <p className="error-text">{error}</p>}
+
+        {course?.classes?.length ? (
+          <section className="course-section">
+            <div className="section-head">
+              <h3>Classes</h3>
+            </div>
+            <p className="hint">The course as it was taught. A lesson on a class goes over its lecture and seminar: the same content, symbols and kinds of problems, a little harder.</p>
+            <ul className="topic-list class-list">
+              {course.classes.map((k) => {
+                const mine = course.topics.filter((t) => k.topics.some((x) => x.toLowerCase() === t.title.toLowerCase()));
+                const started = mine.filter((t) => t.level).length;
+                return (
+                  <li key={k.id}>
+                    <span className="topic-title">
+                      {k.title}
+                      <span className="topic-note">
+                        {k.when ? `${k.when} · ` : ""}
+                        {k.summary}
+                        {mine.length > 0 && (
+                          <span className="topic-sources" title={mine.map((t) => `${t.title}${t.level ? ` (${t.level})` : ""}`).join("\n")}>
+                            {" "}
+                            · {started}/{mine.length} topics started
+                          </span>
+                        )}
+                        {!k.brief && " · not taught yet"}
+                      </span>
+                    </span>
+                    <span className="topic-meta">{count(k.title) ? `${count(k.title)}×` : ""}</span>
+                    <button type="button" className="primary" onClick={() => props.onStartClass(k)}>
+                      Go over this class
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="course-section">
           <div className="section-head">

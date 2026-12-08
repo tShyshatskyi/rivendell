@@ -70,6 +70,17 @@ describe("checking a course's materials", () => {
       await call(c, "course_set_topics", {
         topics: [{ title: "Aggregate demand", note: "Week 1", sources: ["03 Week 1/Lecture 1 aggregate demand.md", "made/up.pdf"] }],
       });
+      const set = await call(c, "course_set_classes", {
+        classes: [
+          { title: "Week 1: Aggregate demand", when: "Week 1", summary: "AD and its parts", topics: ["aggregate demand", "Not a topic"], sources: ["03 Week 1/Lecture 1 aggregate demand.md", "made/up.pdf"], brief: "Covered: slides 1-9, AD = C + I + G." },
+          { title: "Week 2: IS curve", summary: "goods market", topics: [], sources: [] },
+        ],
+      });
+      expect(set.content[0].text).toContain("No known topic in: Week 2: IS curve");
+      expect(set.content[0].text).toContain("Without a brief: Week 2: IS curve");
+      // sent again without a brief, a class keeps the one it had
+      await call(c, "course_set_classes", { classes: [{ title: "Week 1: Aggregate demand", summary: "AD and its parts", topics: ["Aggregate demand"], sources: [] }] });
+      expect((await call(c, "course_classes")).content[0].text).toContain("brief: 36 chars");
       await call(c, "course_finish", { summary: "New: syllabus and lecture 1 on aggregate demand. Added the topic Aggregate demand." });
     };
     expect((await post(`/api/library/courses/${slug}/materials`, {})).status).toBe(202);
@@ -81,6 +92,9 @@ describe("checking a course's materials", () => {
     const course = await (await api(`/api/library/courses/${slug}`)).json();
     expect(course.topics.map((t: { title: string }) => t.title)).toEqual(["Aggregate demand", "My question about money"]);
     expect(course.topics[0].sources).toEqual(["03 Week 1/Lecture 1 aggregate demand.md"]); // invented paths are dropped
+    expect(course.classes).toEqual([
+      { id: expect.any(String), title: "Week 1: Aggregate demand", summary: "AD and its parts", topics: ["Aggregate demand"], sources: [], brief: "Covered: slides 1-9, AD = C + I + G." },
+    ]);
   });
 
   it("later checks send only what is new; nothing new needs no agent", async () => {
@@ -124,6 +138,26 @@ describe("the instruction for a check", () => {
     const p = curatorPrompt("Macro", { added: many, changed: [], removed: [] }, true);
     expect(p).toContain("first check");
     expect(p).toContain("…and 10 more");
+  });
+});
+
+describe("a course with topics but no classes", () => {
+  it("offers to build them, and the check asks the agent for them even with no new files", async () => {
+    const { slug } = await (await post("/api/library/courses", { title: "Macro 3", kseCourse: "Macroeconomics KSE" })).json();
+    behaviour = async (c) => {
+      await call(c, "course_set_topics", { topics: [{ title: "IS curve" }] });
+      await call(c, "course_finish", { summary: "Topics only." });
+    };
+    await post(`/api/library/courses/${slug}/materials`, {});
+    const s = await waitDone(slug);
+    expect(s.pending).toMatchObject({ added: 0, noClasses: true });
+    behaviour = async (c) => {
+      await call(c, "course_set_classes", { classes: [{ title: "Week 2: IS curve", summary: "goods market", topics: ["IS curve"], sources: [] }] });
+      await call(c, "course_finish", { summary: "Built the classes." });
+    };
+    await post(`/api/library/courses/${slug}/materials`, {});
+    expect((await waitDone(slug)).pending.noClasses).toBe(false);
+    expect(prompts.at(-1)).toContain("no classes yet");
   });
 });
 

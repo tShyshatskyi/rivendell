@@ -25,6 +25,27 @@ export type Topic = {
   /** When it was last studied. */
   studied?: string;
 };
+/**
+ * One class of the syllabus (usually a week: its lecture and its seminar), from the course agent. A lesson on a class
+ * is built on exactly what was taught there: `brief` says what the lecture and the seminar covered, in the lecturer's
+ * symbols, with their assumptions, examples and problem types.
+ */
+export type CourseClass = {
+  id: string;
+  title: string;
+  /** When it was, as the syllabus or the folder says ("Week 5, 28.09–04.10"). */
+  when?: string;
+  /** One line: what it is about (the course outline the tutor sees is these lines). */
+  summary: string;
+  /** Titles of the course's topics that this class teaches. */
+  topics: string[];
+  /** Lecture slides, seminar sheets, answer keys, transcripts: what the class itself used (lecture first). */
+  sources: string[];
+  /** Textbook chapters set as reading: background, not the content of the class. */
+  readings?: string[];
+  brief?: string;
+};
+
 export type TopicLevel = "introduced" | "practised" | "mastered";
 export const TOPIC_LEVELS: TopicLevel[] = ["introduced", "practised", "mastered"];
 const LEVEL_WEIGHT: Record<TopicLevel, number> = { introduced: 1 / 3, practised: 2 / 3, mastered: 1 };
@@ -91,7 +112,7 @@ export function saveSummary(slug: string, id: string, summary: LessonSummary): C
   writeCourse(slug, next);
   return next;
 }
-export type CourseFile = { title: string; kseCourse?: string; topics: Topic[] };
+export type CourseFile = { title: string; kseCourse?: string; topics: Topic[]; classes?: CourseClass[] };
 export type SessionMeta = {
   id: string;
   course: string;
@@ -163,6 +184,9 @@ export function readCourse(slug: string): CourseFile | null {
     title: typeof raw?.title === "string" && raw.title.trim() ? raw.title : legacyTitle(dir, slug),
     ...(typeof raw?.kseCourse === "string" ? { kseCourse: raw.kseCourse } : {}),
     topics,
+    ...(Array.isArray(raw?.classes)
+      ? { classes: raw!.classes.filter((k) => k && typeof k.id === "string" && typeof k.title === "string" && Array.isArray(k.topics) && Array.isArray(k.sources)) }
+      : {}),
   };
 }
 
@@ -216,8 +240,42 @@ export function renameTopic(slug: string, id: string, title: string): "ok" | "mi
   const clean = title.trim().slice(0, 200);
   if (!c || !clean || !c.topics.some((t) => t.id === id)) return "missing";
   if (c.topics.some((t) => t.id !== id && t.title.toLowerCase() === clean.toLowerCase())) return "taken";
-  writeCourse(slug, { ...c, topics: c.topics.map((t) => (t.id === id ? { ...t, title: clean } : t)) });
+  const old = c.topics.find((t) => t.id === id)!.title.toLowerCase();
+  writeCourse(slug, {
+    ...c,
+    topics: c.topics.map((t) => (t.id === id ? { ...t, title: clean } : t)),
+    // the classes name their topics by title
+    ...(c.classes ? { classes: c.classes.map((k) => ({ ...k, topics: k.topics.map((x) => (x.toLowerCase() === old ? clean : x)) })) } : {}),
+  });
   return "ok";
+}
+
+export type ProposedClass = Omit<CourseClass, "id">;
+
+/**
+ * Replaces the course's classes with the agent's list. A class keeps its id when its title stays (so a lesson
+ * started on it still finds it); topic titles that the course doesn't have are dropped.
+ */
+export function setClasses(slug: string, proposed: ProposedClass[]): CourseClass[] {
+  const c = readCourse(slug);
+  if (!c) throw new Error("no such course");
+  const known = new Map(c.topics.map((t) => [t.title.toLowerCase(), t.title]));
+  const byTitle = new Map((c.classes ?? []).map((k) => [k.title.toLowerCase(), k.id]));
+  const classes: CourseClass[] = proposed.map((p) => ({
+    ...p,
+    id: byTitle.get(p.title.trim().toLowerCase()) ?? randomBytes(4).toString("hex"),
+    title: p.title.trim().slice(0, 200),
+    summary: p.summary.trim().slice(0, 300),
+    topics: p.topics.map((t) => known.get(t.trim().toLowerCase())).filter((t): t is string => !!t),
+    ...(p.brief ? { brief: p.brief.trim().slice(0, 8000) } : {}),
+  }));
+  writeCourse(slug, { ...c, classes });
+  return classes;
+}
+
+/** The course in one line per class: what the tutor knows of the rest of the course in a lesson on one class. */
+export function classOutline(classes: readonly CourseClass[], current?: string): string {
+  return classes.map((k, i) => `${i + 1}. ${k.id === current ? "▶ " : ""}${k.title}${k.when ? ` (${k.when})` : ""}: ${k.summary}`).join("\n");
 }
 
 /** Deleting a course moves its folder to <library>/trash, so it can still be brought back by hand. */

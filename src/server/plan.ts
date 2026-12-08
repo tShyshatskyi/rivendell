@@ -82,6 +82,7 @@ export function sessionRequestOk(r: unknown): r is SessionRequest {
     s.topics.length >= 1 &&
     s.topics.length <= 12 &&
     s.topics.every((t) => typeof t === "string" && t.trim().length > 0 && t.length <= 200) &&
-    isDepth(s.depth)
+    isDepth(s.depth) &&
+    (s.classId === undefined || (typeof s.classId === "string" && /^[a-f0-9]{1,32}$/.test(s.classId)))
   );
 }

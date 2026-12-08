@@ -117,8 +117,8 @@ export function MaterialsBox(props: {
     <section className="materials-box">
       <div className="section-head">
         <h3>Materials</h3>
-        <button type="button" className={changes > 0 ? "primary" : ""} disabled={!st || running || !st.found} onClick={() => void check()}>
-          {running ? "Checking…" : p?.firstCheck ? "Build topics from the materials" : "Check for new materials"}
+        <button type="button" className={changes > 0 || p?.noClasses ? "primary" : ""} disabled={!st || running || !st.found} onClick={() => void check()}>
+          {running ? "Checking…" : p?.firstCheck ? "Build topics from the materials" : p?.noClasses ? "Build the classes from the syllabus" : "Check for new materials"}
         </button>
       </div>
       <p className="hint">
@@ -130,12 +130,14 @@ export function MaterialsBox(props: {
           </button>
         )}
         {st?.lastChecked && ` · last checked ${practiceDate(st.lastChecked).toLowerCase()}`}
-        {p && !running && (p.firstCheck ? ` · ${p.added} files, not read yet` : changes ? ` · ${what} since then` : " · up to date")}
+        {p && !running && (p.firstCheck ? ` · ${p.added} files, not read yet` : changes ? ` · ${what} since then` : p.noClasses ? " · the classes aren't built yet" : " · up to date")}
       </p>
       {running && (
         <p className="materials-running">
-          <span className="spinner" aria-hidden /> The course agent is reading the {p?.firstCheck ? "syllabus and lectures" : "new files"} and updating the topics. This
-          usually takes 1–3 minutes; you can keep studying meanwhile.
+          <span className="spinner" aria-hidden />{" "}
+          {p?.firstCheck || p?.noClasses
+            ? "The course agent is reading the syllabus, every lecture and seminar, and writing what each class covered. This takes 10–30 minutes; you can keep studying meanwhile."
+            : "The course agent is reading the new files and updating the topics and classes. This usually takes 1–3 minutes; you can keep studying meanwhile."}
         </p>
       )}
       {!running && st?.check?.state === "done" && st.check.summary && (
