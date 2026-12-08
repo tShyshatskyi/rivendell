@@ -4,6 +4,7 @@
 
 export const PEN_COLORS = ["#1e1e1e", "#e03131", "#1971c2", "#2f9e44", "#f08c00"] as const;
 export const PEN_WIDTHS = [
+  { w: 0.5, label: "Extra thin" },
   { w: 1, label: "Thin" },
   { w: 2, label: "Medium" },
   { w: 4, label: "Bold" },
