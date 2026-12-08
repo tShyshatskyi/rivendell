@@ -12,11 +12,11 @@ describe("the layout makes room for the student's own writing", () => {
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.h + 50 + 900 + GAP);
   });
 
-  it("a task's work frame grows when the student writes near its bottom, and the frames below move down", () => {
+  it("a task's work frame grows when the student writes near its bottom, and the tasks below move down", () => {
     const L = new FrameLayout();
     const t = L.newFrame("task", "T");
     const w = L.workOf(t.id)!;
-    const below = L.newFrame("explain", "Next");
+    const below = L.newFrame("task", "Next");
     const y0 = below.y;
     const h0 = w.h;
     L.studentWork([stroke(w.x + 100, w.y + w.h - 60, 400, 50)]);

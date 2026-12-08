@@ -273,7 +273,11 @@ export async function startServer(
   }
   let url = "";
 
+  /** The task being worked on, as last sent: a screen that connects (a reloaded page) gets it too. */
+  let taskMsg: ServerMsg | null = null;
   const send = (m: ServerMsg) => {
+    if (m.t === "task") taskMsg = m;
+    else if (m.t === "reset") taskMsg = null;
     for (const ws of screens.all()) wsSend(ws, m);
   };
   const pushChat = (e: ChatEvent) => {
@@ -617,7 +621,8 @@ export async function startServer(
         if (!picked) return;
         pushChat({ kind: "user", text: `My answer: ${picked}` });
         recorder?.check();
-        if (agent) void agent.send(withGuess(`[CHOICE] ${picked}`));
+        // the verdict comes first: once the tutor went straight on to new material and left the answer unjudged
+        if (agent) void agent.send(withGuess(`[CHOICE] ${picked}\n(Judge this answer before anything else: start your reply with ✓ Correct or ✗ Not yet and say why in a sentence or two.)`));
         return;
       }
       case "slide_to_board": {
@@ -1137,6 +1142,7 @@ export async function startServer(
     if (entMsg) ws.send(JSON.stringify(entMsg));
     if (planStore.plan) ws.send(JSON.stringify({ t: "plan", plan: planStore.plan } satisfies ServerMsg));
     if (lessonMsg) ws.send(JSON.stringify(lessonMsg));
+    if (taskMsg) ws.send(JSON.stringify(taskMsg));
     if (hub.card) ws.send(JSON.stringify({ t: "task_card", card: hub.card } satisfies ServerMsg));
     for (const e of chatLog) ws.send(JSON.stringify({ t: "chat", event: e } satisfies ServerMsg));
     screens.join(ws, asBoard, who.name);
