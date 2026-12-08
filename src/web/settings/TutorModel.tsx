@@ -37,8 +37,8 @@ export function TutorModel() {
   return (
     <section>
       <h3>Tutor</h3>
-      <div className="row">
-        <label htmlFor="tutor-model">Model</label>
+      <div className="setting">
+        <label htmlFor="tutor-model" className="setting-label">Model</label>
         <select id="tutor-model" value={model ?? ""} onChange={(e) => void choose(e.target.value)} disabled={!model}>
           {model && !current && <option value={model}>{model}</option>}
           {available.map((m) => (
@@ -49,8 +49,7 @@ export function TutorModel() {
           ))}
         </select>
       </div>
-      {current?.description && <p className="hint">{current.description}</p>}
-      <p className="hint">Sonnet answers quickly and is plenty for lessons. Opus is slower and uses your Claude limits faster, but can help with hard topics.</p>
+      <p className="hint">{current?.description ? `${current.description}. ` : ""}Sonnet answers quickly and is plenty for lessons. Opus is slower and uses your Claude limits faster, but can help with hard topics.</p>
       {note && <p className="hint ok-text">{note}</p>}
     </section>
   );

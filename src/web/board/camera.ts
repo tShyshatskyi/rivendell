@@ -25,6 +25,12 @@ export function scrollFor(v: View, ins: Insets, target: Box, also?: Box): { scro
     u.w = Math.max(t.x + t.w, also.x + also.w) - u.x;
     u.h = Math.max(t.y + t.h, also.y + also.h) - u.y;
     if (u.w <= vis.w && u.h <= vis.h) t = u;
+    else if (also.x >= t.x + t.w && u.h <= vis.h) {
+      // side by side and too wide for the screen (a task on the right, the student's work frame on its left): show
+      // where they meet, the end of the work frame and the start of the task, where its statement begins
+      const x = Math.max(u.x, also.x - 0.55 * vis.w);
+      t = { x, y: u.y, w: vis.w, h: u.h };
+    }
   }
   if (inside(t, vis)) return null;
   // the smallest move that shows it: keep the screen where it is along an axis where the target already fits

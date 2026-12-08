@@ -85,33 +85,36 @@ export function Settings(props: {
       <div className="modal-card settings">
         <div className="modal-head">
           <h2>Settings</h2>
-          <button className="ghost" onClick={props.onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close" title="Close">
             ✕
           </button>
         </div>
+        <div className="modal-body">
 
         <TutorModel />
         <ClaudeAccount />
 
         <section>
           <h3>Layout</h3>
-          <div className="row">
-            Chat is on the <b>{props.chatSide}</b>.
-            <button onClick={props.onSwitchSide}>Move it to the {props.chatSide === "left" ? "right" : "left"}</button>
+          <div className="setting">
+            <span className="setting-label">Chat side</span>
+            <Segmented value={props.chatSide} options={[["left", "Left"], ["right", "Right"]]} onChange={(v) => v !== props.chatSide && props.onSwitchSide()} label="Chat side" />
           </div>
-          <div className="row">
-            Text size of the tutor's messages (chat, and the tablet's banner):
+          <div className="setting">
+            <span className="setting-label">Text size of the tutor's messages</span>
             <TextSizeControl />
           </div>
-          <div className="row">
-            This device is {props.deviceMode === "board" ? <b>the board only</b> : <b>the whole app</b>}.
-            <button onClick={() => props.onDeviceMode(props.deviceMode === "board" ? "whole" : "board")}>
-              {props.deviceMode === "board" ? "Use it as the whole app" : "Use it as the board only"}
-            </button>
+          <div className="setting">
+            <span className="setting-label">This device is</span>
+            <Segmented
+              value={props.deviceMode === "board" ? "board" : "whole"}
+              options={[["whole", "The whole app"], ["board", "The board only"]]}
+              onChange={(v) => props.onDeviceMode(v as "whole" | "board")}
+              label="This device is"
+            />
           </div>
           <p className="hint">
-            Board only: a tablet with a pen next to your PC. You write on it; the PC shows the chat, the task and a live copy of the board. On the tablet,
-            the lesson buttons sit on the right; ⇄ among them moves them to the other side.
+            The board only: a tablet with a pen next to your PC. You write on it; the PC shows the chat, the task and a live copy of the board.
           </p>
         </section>
 
@@ -167,7 +170,21 @@ export function Settings(props: {
             </ul>
           )}
         </section>
+        </div>
       </div>
     </div>
+  );
+}
+
+/** A choice between a few options, side by side; the chosen one is filled. */
+function Segmented(props: { value: string; options: [string, string][]; onChange(v: string): void; label: string }) {
+  return (
+    <span className="seg" role="radiogroup" aria-label={props.label}>
+      {props.options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={props.value === v} className={props.value === v ? "on" : ""} onClick={() => props.onChange(v)}>
+          {text}
+        </button>
+      ))}
+    </span>
   );
 }

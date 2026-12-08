@@ -6,7 +6,6 @@ import { Board, type BoardHandle } from "./board/Board";
 import { Chat, reduceChat, SwitchAccount, type ChatItem } from "./chat/Chat";
 import { WaitCard, type Flashcard } from "./wait/WaitCard";
 import { PANEL_W, TutorPanel } from "./board/TutorPanel";
-import { DepthPicker, saveDepth, savedDepth } from "./library/DepthPicker";
 import { EntStrip } from "./ent/EntStrip";
 import { entMood, shouldCelebrate } from "./ent/mood";
 import { JOY_MS } from "./ent/sprites";
@@ -46,8 +45,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [status, setStatus] = useState<AgentStatus>("idle");
   const [detail, setDetail] = useState<string | undefined>();
-  const [topic, setTopic] = useState("");
-  const [depth, setDepth] = useState<Depth>(savedDepth);
   const [activeTopic, setActiveTopic] = useState<string | undefined>();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [taskFrame, setTaskFrame] = useState<string | null>(null);
@@ -211,7 +208,6 @@ export function App() {
     window.addEventListener("pagehide", leave);
     return () => window.removeEventListener("pagehide", leave);
   }, []);
-  const [course, setCourse] = useState("");
 
   /** Goes up whenever the library may have changed; library screens and the KSE list load again. */
   const [libVersion, setLibVersion] = useState(0);
@@ -330,12 +326,9 @@ export function App() {
     return () => c.close();
   }, []);
 
-  const start = () => {
-    if (!topic.trim()) return;
-    // a topic typed while a course is open goes into that course
-    const courseSlug = view.k === "course" || view.k === "review" ? view.slug : undefined;
-    conn.current?.send({ t: "start", topic: topic.trim(), course: course || undefined, courseSlug, depth });
-    setTopic("");
+  /** A lesson on any topic, from Home (kept under "Quick lessons", or the KSE course whose materials it uses). */
+  const quickStart = (t: string, kse: string | undefined, d: Depth) => {
+    conn.current?.send({ t: "start", topic: t, course: kse, depth: d });
     go({ k: "lesson" });
   };
   /** The topic just handed over to the other computer, shown on Home. */
@@ -424,39 +417,22 @@ export function App() {
           </span>
           Rivendell
         </button>
-        <form
-          className="topic"
-          onSubmit={(e) => {
-            e.preventDefault();
-            start();
-          }}
-        >
-          {courses.length > 0 && (
-            <select value={course} onChange={(e) => setCourse(e.target.value)} title="Link a course to use its slides and seminar answers">
-              <option value="">No course materials</option>
-              {courses.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={activeTopic ? `Now: ${activeTopic}` : "What do you want to learn?"} />
-          <DepthPicker
-            compact
-            value={depth}
-            onChange={(d) => {
-              setDepth(d);
-              saveDepth(d);
-            }}
-          />
-          <button className="primary" type="submit" disabled={!topic.trim()}>
-            Start lesson
-          </button>
-        </form>
-        <button className="side-switch" type="button" onClick={switchSide} title="Move the chat to the other side" aria-label="Move the chat to the other side">
-          ⇄
-        </button>
+        <div className="topbar-where">
+          {lessonInfo &&
+            (view.k === "lesson" ? (
+              <span className="where-now" title={`${lessonInfo.courseTitle} › ${lessonInfo.topic}`}>
+                <span className="where-course">{lessonInfo.courseTitle}</span>
+                <span className="where-sep" aria-hidden>
+                  ›
+                </span>
+                <span className="where-topic">{lessonInfo.topic}</span>
+              </span>
+            ) : (
+              <button type="button" className="where-back" onClick={() => go({ k: "lesson" })} title="Back to the lesson">
+                Back to the lesson: <b>{lessonInfo.topic}</b>
+              </button>
+            ))}
+        </div>
         {lessonInfo && role !== "board" && (
           <button
             className="side-switch"
@@ -468,8 +444,8 @@ export function App() {
             ⇢
           </button>
         )}
-        <button className="side-switch labelled" type="button" onClick={toggleBar} title="Hide this top bar to give the board more room" aria-label="Hide the top bar">
-          ▴ Hide top bar
+        <button className="side-switch" type="button" onClick={toggleBar} title="Hide this top bar to give the board more room" aria-label="Hide the top bar">
+          ▴
         </button>
         {canFullscreen && (
           <button
@@ -642,6 +618,7 @@ export function App() {
                 onResume={continuePractice}
                 handedOver={handedOver}
                 version={libVersion}
+                onQuickLesson={quickStart}
               />
             )}
             {view.k === "course" && (

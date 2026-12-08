@@ -155,8 +155,9 @@ export function Chat(props: {
       <div className="chat-list" ref={listRef}>
         {props.items.length === 0 && (
           <div className="chat-empty">
-            Type what you want to learn at the top: a topic, a lecture, a chapter. The tutor teaches on the board in short steps; you answer by
-            writing on the board with your pen.
+            {props.inLesson === false
+              ? "Start a lesson from Home: a topic of a course, or a quick lesson on anything. The tutor teaches on the board in short steps; you answer by writing on the board with your pen."
+              : "The tutor is getting the lesson ready…"}
           </div>
         )}
         {visible.map((it, i) =>
@@ -221,36 +222,40 @@ export function Chat(props: {
         </div>
       ) : (
         <div className="actions">
-          <button
-            className="primary"
-            disabled={busy || props.inLesson === false}
-            onClick={() => setAskConfidence(true)}
-            title={props.hasTask ? "Ask the tutor to check your work in the task frame" : "Ask the tutor to check what you wrote on the board since the last check (or your last answer in the chat)"}
-          >
-            Check
-          </button>
-          {props.onMySpace && (
-            <button disabled={props.inLesson === false} onClick={props.onMySpace} title="Open an empty frame of your own to explain your thinking, then press Check">
-              ✎ My space
+          <div className="actions-main">
+            <button
+              className="primary"
+              disabled={busy || props.inLesson === false}
+              onClick={() => setAskConfidence(true)}
+              title={props.hasTask ? "Ask the tutor to check your work on the task" : "Ask the tutor to check what you wrote on the board since the last check (or your last answer in the chat)"}
+            >
+              Check
             </button>
-          )}
-          <button disabled={busy} onClick={() => props.onAction("hint")}>
-            Hint
-          </button>
-          <button disabled={busy} onClick={() => props.onAction("rephrase")}>
-            Explain differently
-          </button>
-          <button disabled={busy} onClick={() => props.onAction("disagree")}>
-            I disagree
-          </button>
-          <button disabled={busy} onClick={() => props.onAction("next")}>
-            Next
-          </button>
-          {busy && (
-            <button className="ghost" onClick={props.onStop}>
-              Stop
+            <button disabled={busy} onClick={() => props.onAction("hint")}>
+              Hint
             </button>
-          )}
+            <button disabled={busy} onClick={() => props.onAction("next")}>
+              Next
+            </button>
+            {busy && (
+              <button className="ghost" onClick={props.onStop}>
+                Stop
+              </button>
+            )}
+          </div>
+          <div className="actions-more">
+            {props.onMySpace && (
+              <button className="ghost" disabled={props.inLesson === false} onClick={props.onMySpace} title="Open an empty frame of your own to explain your thinking, then press Check">
+                My space
+              </button>
+            )}
+            <button className="ghost" disabled={busy} onClick={() => props.onAction("rephrase")}>
+              Explain differently
+            </button>
+            <button className="ghost" disabled={busy} onClick={() => props.onAction("disagree")}>
+              I disagree
+            </button>
+          </div>
         </div>
       )}
 
@@ -285,7 +290,7 @@ export function Chat(props: {
             onClick={() => setAsAnswer((a) => !a)}
             title="Mark this message as your answer: the tutor checks it and gives a verdict"
           >
-            {asAnswer ? "✓ Answer" : "Answer"}
+            {asAnswer ? "✓ As answer" : "As answer"}
           </button>
           <button type="submit" className="primary">
             {asAnswer ? "Check" : "Send"}

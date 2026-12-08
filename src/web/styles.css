@@ -519,3 +519,77 @@ button.link-button { background: none; border: 0; padding: 0; color: var(--fores
 .switch-account { display: block; margin-top: 8px; }
 .switch-account.done { font-weight: 600; }
 .msg.info { background: #eef3ea; color: #2f4a37; border: 1px solid #cfdcc8; font-size: 13.5px; }
+
+/* ==== design pass: one button family, a scrollable centred settings dialog ==== */
+button { min-height: 34px; transition: background-color .12s, border-color .12s; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
+/* quiet buttons: no underline (they read as links otherwise); a soft fill on hover */
+button.ghost { text-decoration: none; color: var(--muted); }
+button.ghost:hover:not(:disabled) { background: rgba(95, 143, 107, 0.12); color: var(--ink); border-color: transparent; }
+button.icon-btn { background: transparent; border-color: transparent; width: 34px; padding: 0; color: var(--muted); font-size: 15px; }
+button.icon-btn:hover:not(:disabled) { background: rgba(95, 143, 107, 0.12); color: var(--ink); }
+
+.modal { overflow: auto; }
+.modal-card { display: flex; flex-direction: column; max-height: calc(100vh - 32px); width: min(600px, 100%); padding: 0; margin: auto; }
+.modal-card .modal-head { padding: 16px 22px 10px; border-bottom: 1px solid var(--line); flex: none; }
+.modal-card .modal-head h2 { margin: 0; }
+.modal-body { overflow-y: auto; padding: 4px 22px 18px; overscroll-behavior: contain; }
+.settings section:first-child { border-top: 0; }
+.settings section { padding: 14px 0 8px; }
+.settings h3 { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--forest); margin: 0 0 10px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14.5px; }
+.setting-label { color: var(--ink); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff; flex: none; }
+.seg button { border: 0; border-radius: 0; min-height: 32px; padding: 0 12px; background: transparent; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--forest-2); color: #fff; }
+.settings select { font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.settings .hint { margin: 4px 0 8px; }
+
+/* top bar: where you are, then a few quiet tools */
+.topbar-where { flex: 1; min-width: 0; display: flex; align-items: center; }
+.where-now { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 14.5px; white-space: nowrap; overflow: hidden; }
+.where-course { color: rgba(246, 241, 227, 0.7); overflow: hidden; text-overflow: ellipsis; }
+.where-sep { color: rgba(246, 241, 227, 0.45); }
+.where-topic { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+button.where-back { background: rgba(255, 255, 255, 0.08); border-color: rgba(246, 241, 227, 0.25); color: var(--parchment); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.where-back:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); border-color: var(--parchment); }
+.topbar .side-switch { width: 34px; padding: 0; border-color: transparent; }
+.topbar .side-switch:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); border-color: transparent; }
+
+/* Home: a quick lesson on anything */
+.quick-lesson { margin: 28px 0 8px; padding: 16px 18px; border: 1px dashed #cfc8b2; border-radius: 14px; }
+.quick-lesson h2 { font-size: 16px; margin: 0 0 10px; color: var(--forest); }
+.quick-lesson form { display: flex; gap: 8px; flex-wrap: wrap; }
+.quick-lesson input { flex: 1 1 260px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 15px; }
+.quick-lesson select { padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 14px; }
+.quick-lesson .depth-select { border-color: var(--line); }
+
+/* lesson buttons: the three used all the time, then the rarer ones, quieter */
+.actions { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
+.actions-main { display: flex; gap: 6px; }
+.actions-main button { flex: 1; min-height: 38px; }
+.actions-main button.primary { flex: 1.6; font-weight: 600; }
+.actions-main button.ghost { flex: 0 0 auto; }
+.actions-more { display: flex; gap: 2px; flex-wrap: wrap; }
+.actions-more button.ghost { font-size: 13px; min-height: 30px; padding: 4px 8px; }
+.actions.confidence { flex-direction: row; flex-wrap: wrap; }
+/* the composer's side: "As answer" is a toggle, Send the action */
+.answer-toggle { font-size: 12.5px; min-height: 30px; padding: 4px 8px; color: var(--muted); }
+.answer-toggle.on { color: var(--forest-2); border-color: var(--moss); background: #eef5ec; font-weight: 600; }
+/* text size: small and quiet, it is rarely used */
+.chat-tools .text-size button { border-color: transparent; background: transparent; color: var(--muted); min-height: 26px; height: 26px; }
+.chat-tools .text-size button:hover:not(:disabled) { background: rgba(95, 143, 107, 0.12); }
+/* Excalidraw's own library button and hints don't belong to a lesson */
+.excalidraw .default-sidebar-trigger, .excalidraw .sidebar-trigger { display: none !important; }
+
+.quick-lesson input { flex: 3 1 280px; }
+.quick-lesson select { flex: 0 1 230px; max-width: 230px; }
+.settings .field input, .settings input[type="text"], .settings .row input {
+  font: inherit; font-size: 13.5px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; flex: 1;
+}
+.settings .field input:disabled { background: #f3f0e6; color: var(--muted); }
+.settings .field > span { display: block; font-size: 13.5px; font-weight: 600; margin: 8px 0 4px; }
+.settings .field .row { display: flex; gap: 8px; align-items: center; }
+.settings a { color: var(--forest-2); }
+.topbar .side-switch { font-size: 17px; color: var(--parchment); }

@@ -5,6 +5,8 @@ import { api, type Library } from "./api";
 import { CourseCard } from "./CourseCard";
 import { moveItem } from "./reorder";
 import { practiceDate } from "./format";
+import type { Depth } from "../../shared/protocol";
+import { DepthPicker, saveDepth, savedDepth } from "./DepthPicker";
 
 export function Home(props: {
   kseCourses: string[];
@@ -17,7 +19,12 @@ export function Home(props: {
   handedOver: string | null;
   /** Goes up when the library changed (here, on the other computer, or in Settings): load it again. */
   version: number;
+  /** A lesson on any topic, outside the courses (it is kept in "Quick lessons"). */
+  onQuickLesson(topic: string, kseCourse: string | undefined, depth: Depth): void;
 }) {
+  const [quick, setQuick] = useState("");
+  const [quickKse, setQuickKse] = useState("");
+  const [depth, setDepthState] = useState<Depth>(savedDepth);
   const [lib, setLib] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -140,7 +147,7 @@ export function Home(props: {
 
         {error && <p className="error-text">{error}</p>}
         {lib && lib.courses.length === 0 && (
-          <p className="hint">No courses yet. Create one, or just type a topic at the top and press Start lesson — it goes into “Quick lessons”.</p>
+          <p className="hint">No courses yet. Create one for a subject you study, or start a quick lesson on anything below.</p>
         )}
 
         <div className="course-grid">
@@ -163,6 +170,40 @@ export function Home(props: {
             />
           ))}
         </div>
+
+        <section className="quick-lesson" aria-label="A quick lesson">
+          <h2>A quick lesson on anything</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (quick.trim()) props.onQuickLesson(quick.trim(), quickKse || undefined, depth);
+            }}
+          >
+            <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="A topic, a lecture or a chapter, e.g. Nash equilibrium" aria-label="Topic" />
+            {props.kseCourses.length > 0 && (
+              <select value={quickKse} onChange={(e) => setQuickKse(e.target.value)} title="Teach from a course's slides and seminars" aria-label="Course materials">
+                <option value="">No course materials</option>
+                {props.kseCourses.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            )}
+            <DepthPicker
+              compact
+              value={depth}
+              onChange={(d) => {
+                setDepthState(d);
+                saveDepth(d);
+              }}
+            />
+            <button className="primary" type="submit" disabled={!quick.trim()}>
+              Start lesson
+            </button>
+          </form>
+          <p className="hint">It is kept with your other quick lessons under “Quick lessons”.</p>
+        </section>
 
         {lib && lib.trash.length > 0 && (
           <details className="trash">

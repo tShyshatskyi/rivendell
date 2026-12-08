@@ -40,3 +40,15 @@ describe("the camera follows the tutor without zooming", () => {
     expect(startZoom({ width: 3000 }, ins, 1400)).toBe(1.2);
   });
 });
+
+describe("a task with its work frame beside it", () => {
+  it("too wide together: the camera shows where they meet, with the start of the task's statement", () => {
+    const work = { x: -1300, y: 3000, w: 1100, h: 500 };
+    const task = { x: 0, y: 3000, w: 1200, h: 300 };
+    const s = scrollFor(v, ins, work, task)!; // shows 2000 board px across: the two together are 2500
+    const after = visibleBox({ ...v, ...s }, ins);
+    expect(after.x).toBeLessThan(task.x); // some of the work frame
+    expect(after.x + after.w).toBeGreaterThan(task.x + 0.4 * after.w - 1); // and a good part of the task
+    expect(after.x).toBeGreaterThanOrEqual(work.x);
+  });
+});
