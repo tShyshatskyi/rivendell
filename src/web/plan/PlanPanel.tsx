@@ -5,7 +5,14 @@ import { planProgress } from "./progress";
 
 const KIND_LABEL: Record<PlanKind, string> = { warmup: "Warm-up", explain: "Explain", practice: "Practice", review: "Review", wrapup: "Wrap-up" };
 
-export function PlanPanel(props: { plan: LessonPlan; collapsed: boolean; onToggle(): void; live?: boolean }) {
+export function PlanPanel(props: {
+  plan: LessonPlan;
+  collapsed: boolean;
+  onToggle(): void;
+  live?: boolean;
+  /** Untick (skip) or tick again item n (1-based); without it the plan is read-only (a past lesson). */
+  onSkip?(n: number, skip: boolean): void;
+}) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!props.live) return;
@@ -21,7 +28,7 @@ export function PlanPanel(props: { plan: LessonPlan; collapsed: boolean; onToggl
     <section className={`plan${props.collapsed ? " collapsed" : ""}`} aria-label="Session plan">
       <button type="button" className="plan-head" onClick={props.onToggle} aria-expanded={!props.collapsed} title={props.collapsed ? "Show the plan" : "Fold the plan"}>
         <span className="plan-title">Plan</span>
-        <span className="plan-now">{props.collapsed ? (cur ? `${p.current + 1}/${props.plan.items.length} · ${cur.title}` : "all done ✓") : `${p.done} of ${props.plan.items.length} done`}</span>
+        <span className="plan-now">{props.collapsed ? (cur ? `${p.current + 1}/${props.plan.items.length} · ${cur.title}` : "all done ✓") : `${p.done} of ${p.kept} done`}</span>
         {props.live !== false && (
           <span className="plan-time" title="Time so far. There is no time limit: the lesson takes as long as the depth you chose needs.">
             {p.used} min
@@ -37,19 +44,39 @@ export function PlanPanel(props: { plan: LessonPlan; collapsed: boolean; onToggl
         </div>
       )}
       {!props.collapsed && (
-        <ol className="plan-items">
-          {props.plan.items.map((it, i) => (
-            <li key={i} className={it.done ? "done" : i === p.current ? "current" : ""}>
-              <span className="plan-mark" aria-hidden>
-                {it.done ? "✓" : i === p.current ? "▶" : "·"}
-              </span>
-              <span className="plan-item-title">
-                <span className={`plan-kind ${it.kind}`}>{KIND_LABEL[it.kind] ?? it.kind}</span> {it.title}
-              </span>
-              <span className="plan-min">{it.minutes}′</span>
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="plan-items">
+            {props.plan.items.map((it, i) => {
+              const canSkip = !!props.onSkip && !it.done;
+              const body = (
+                <>
+                  <span className="plan-item-title">
+                    <span className={`plan-kind ${it.kind}`}>{KIND_LABEL[it.kind] ?? it.kind}</span> {it.title}
+                  </span>
+                  <span className="plan-min">{it.skip ? "skipped" : `${it.minutes}′`}</span>
+                </>
+              );
+              return (
+                <li key={i} className={it.done ? "done" : it.skip ? "skipped" : i === p.current ? "current" : ""}>
+                  {canSkip ? (
+                    <label className="plan-check" title={it.skip ? "Tick it to put it back in the lesson" : "Untick it if you don't need this part: the tutor leaves it out"}>
+                      <input type="checkbox" checked={!it.skip} onChange={(e) => props.onSkip!(i + 1, !e.target.checked)} />
+                      {body}
+                    </label>
+                  ) : (
+                    <>
+                      <span className="plan-mark" aria-hidden>
+                        {it.done ? "✓" : i === p.current ? "▶" : "·"}
+                      </span>
+                      {body}
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {props.onSkip && p.done === 0 && <p className="plan-tip">Untick the parts you don't need: the tutor leaves them out.</p>}
+        </>
       )}
     </section>
   );

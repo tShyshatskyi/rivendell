@@ -19,10 +19,15 @@ export class PlanStore {
   set(items: NewItem[]): LessonPlan {
     const clean = items.map((i) => ({ title: i.title.trim().slice(0, 120), minutes: clamp(i.minutes, 1, 120), kind: i.kind })).filter((i) => i.title);
     if (!clean.length) throw new Error("A plan needs at least one item.");
-    const doneBefore = new Set((this.plan?.items ?? []).filter((i) => i.done).map((i) => i.title.toLowerCase()));
+    const before = this.plan?.items ?? [];
+    const doneBefore = new Set(before.filter((i) => i.done).map((i) => i.title.toLowerCase()));
+    const skippedBefore = new Set(before.filter((i) => i.skip).map((i) => i.title.toLowerCase()));
     this.plan = {
       minutes: clean.reduce((s, i) => s + i.minutes, 0),
-      items: clean.map((i) => ({ ...i, done: doneBefore.has(i.title.toLowerCase()) })),
+      items: clean.map((i) => {
+        const key = i.title.toLowerCase();
+        return { ...i, done: doneBefore.has(key), ...(skippedBefore.has(key) && !doneBefore.has(key) ? { skip: true } : {}) };
+      }),
       started: this.plan?.started ?? this.now().toISOString(),
       revised: this.plan ? this.plan.revised + 1 : 0,
     };
@@ -39,6 +44,16 @@ export class PlanStore {
     return true;
   }
 
+  /** The student unticks item n (1-based) so the tutor leaves it out, or ticks it again. A finished item stays. */
+  skip(n: number, on: boolean): boolean {
+    const item = this.plan?.items[n - 1];
+    if (!item || item.done) return false;
+    if (on) item.skip = true;
+    else delete item.skip;
+    this.onChange(this.plan);
+    return true;
+  }
+
   clear(): void {
     this.plan = null;
     this.onChange(null);
@@ -48,8 +63,12 @@ export class PlanStore {
 /** The plan as the tutor reads it back. */
 export function planText(plan: LessonPlan, now = new Date()): string {
   const inMin = Math.max(0, Math.round((now.getTime() - Date.parse(plan.started)) / 60_000));
-  const current = plan.items.findIndex((i) => !i.done);
-  const lines = plan.items.map((i, k) => `${k + 1}. ${i.done ? "✓" : k === current ? "▶" : "·"} [${i.kind}] ${i.title} — ${i.minutes} min`);
+  const current = plan.items.findIndex((i) => !i.done && !i.skip);
+  const lines = plan.items.map((i, k) =>
+    i.skip
+      ? `${k + 1}. ✗ [${i.kind}] ${i.title} — the student unticked it: skip it`
+      : `${k + 1}. ${i.done ? "✓" : k === current ? "▶" : "·"} [${i.kind}] ${i.title} — ${i.minutes} min`,
+  );
   return [`Plan (${plan.minutes} min, ${inMin} min in):`, ...lines].join("\n");
 }
 

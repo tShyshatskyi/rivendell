@@ -49,7 +49,8 @@ export type Region = { x: number; y: number; w: number; h: number };
 
 /** The session plan the tutor makes at the start of a lesson and keeps up to date. */
 export type PlanKind = "warmup" | "explain" | "practice" | "review" | "wrapup";
-export type PlanItem = { title: string; minutes: number; kind: PlanKind; done: boolean };
+/** `skip`: the student unticked it; the tutor leaves it out. */
+export type PlanItem = { title: string; minutes: number; kind: PlanKind; done: boolean; skip?: boolean };
 export type LessonPlan = { minutes: number; items: PlanItem[]; started: string; revised: number };
 /** What the student chose when planning a session on the course page. */
 /** How far to take a lesson: there is no time limit, the student picks the depth before each start. */
@@ -101,6 +102,8 @@ export type ClientMsg =
   | { t: "action"; action: LessonAction; frameId?: string; confidence?: 1 | 2 | 3 | 4; answer?: string; region?: Region }
   /** Open a frame of the student's own to explain their thinking. */
   | { t: "my_space" }
+  /** The student unticks (skip) or ticks again an item of the plan (1-based). */
+  | { t: "plan_skip"; item: number; skip: boolean }
   /** The student's answer to a choice question. */
   | { t: "choice"; index: number }
   /** Put a page of a course PDF on the board, to write on it. */

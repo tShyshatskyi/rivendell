@@ -115,6 +115,10 @@ describe("buildActionPrompt", () => {
     expect(planned).toContain("1. IS-LM");
     expect(planned).toContain("plan_set");
     expect(startPrompt("Elasticity")).toContain("Depth: standard");
+    // the plan comes first, so the student can untick parts before the lesson gets going
+    const quick = startPrompt("Elasticity");
+    expect(quick.indexOf("plan_set")).toBeLessThan(quick.indexOf("quick questions"));
+    expect(quick).toContain("untick");
     expect(startPrompt("Elasticity", undefined, undefined, [], "overview")).toContain("Depth: overview");
   });
   it("start prompt points the tutor at each topic's materials when the course check found them", () => {

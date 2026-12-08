@@ -65,3 +65,40 @@ describe("the session plan", () => {
     expect(sessionRequestOk({ topics: Array(30).fill("a"), depth: "standard" })).toBe(false);
   });
 });
+
+describe("the student unticks parts of the plan", () => {
+  const items = [
+    { title: "Warm-up", minutes: 5, kind: "warmup" as const },
+    { title: "Elasticity of supply", minutes: 15, kind: "explain" as const },
+    { title: "Practice: tax incidence", minutes: 20, kind: "practice" as const },
+  ];
+
+  it("an unticked item is skipped: the tutor reads it as skipped and the current item moves past it", () => {
+    const p = new PlanStore(() => T0);
+    p.set(items);
+    p.done(1);
+    expect(p.skip(2, true)).toBe(true);
+    expect(p.plan!.items[1].skip).toBe(true);
+    const text = planText(p.plan!, T0);
+    expect(text).toMatch(/2\. ✗ .*Elasticity of supply.*skip/i);
+    expect(text).toMatch(/3\. ▶/);
+    expect(p.skip(9, true)).toBe(false);
+  });
+
+  it("can be ticked again, and stays skipped when the tutor rebuilds the plan with the same title", () => {
+    const p = new PlanStore(() => T0);
+    p.set(items);
+    p.skip(3, true);
+    p.set([...items, { title: "Wrap-up", minutes: 5, kind: "wrapup" }]);
+    expect(p.plan!.items[2].skip).toBe(true);
+    p.skip(3, false);
+    expect(p.plan!.items[2].skip).toBeFalsy();
+  });
+
+  it("a finished item can't be skipped", () => {
+    const p = new PlanStore(() => T0);
+    p.set(items);
+    p.done(1);
+    expect(p.skip(1, true)).toBe(false);
+  });
+});

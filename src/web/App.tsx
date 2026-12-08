@@ -244,6 +244,8 @@ export function App() {
           setActiveTopic(m.topic);
           break;
         case "plan":
+          // a fresh plan opens, folded or not, so the student sees what is coming and can untick parts
+          if (m.plan && m.plan.revised === 0 && !m.plan.items.some((i) => i.done)) setPlanCollapsed(false);
           setPlan(m.plan);
           break;
         case "lesson":
@@ -486,7 +488,9 @@ export function App() {
                 collapsed={entCollapsed}
                 onToggle={toggleEnt}
               />
-              {plan && <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live />}
+              {plan && (
+                <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live onSkip={(item, skip) => conn.current?.send({ t: "plan_skip", item, skip })} />
+              )}
               {card && <TaskCard card={card} brief={card.frameId !== null} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
             </>
           }

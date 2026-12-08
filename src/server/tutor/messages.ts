@@ -83,13 +83,14 @@ export function startPrompt(
 ): string {
   const how =
     `${DEPTH_TEXT[depth]} There is no time limit: take as long as this depth needs. Never quietly simplify or skip a part ` +
-    `of the topic; if something is left out, say so, and record it as not covered in lesson_summary.`;
+    `of the topic; if something is left out, say so, and record it as not covered in lesson_summary. ` +
+    `Parts I untick in the plan are my own choice: leave them out.`;
   const plan = session
     ? `This session covers these topics, in this order:\n` +
       session.topics.map((t, i) => `${i + 1}. ${t}`).join("\n") +
-      `\n${how}\nAfter my answers, make the session plan with plan_set (its minutes are rough estimates).`
-    : `${how}\nAfter my answers, make a session plan with plan_set (its minutes are rough estimates).`;
-  const base = `Start a lesson on: ${topic}. First ask me 1-2 quick questions about what I already know. ${plan} Then begin.`;
+      `\n${how}\nFirst make the session plan with plan_set, so I can untick the parts I don't need (its minutes are rough estimates).`
+    : `${how}\nFirst make a session plan with plan_set, so I can untick the parts I don't need (its minutes are rough estimates).`;
+  const base = `Start a lesson on: ${topic}. ${plan} Then ask me 1-2 quick questions about what I already know, and begin.`;
   if (!course) return base;
   return (
     `${base}\n\nThis lesson belongs to my course "${course}". Its materials are linked: call materials_list, ` +

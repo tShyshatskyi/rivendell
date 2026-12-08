@@ -209,7 +209,7 @@ export async function startServer(
     const plan = planStore.plan;
     if (plan) {
       const used = Math.max(0, Math.round((Date.now() - Date.parse(plan.started)) / 60_000));
-      const at = plan.items.findIndex((i) => !i.done);
+      const at = plan.items.findIndex((i) => !i.done && !i.skip);
       parts.push(`[TIME] ${used} min in; ${at < 0 ? "all plan items are done" : `on plan item ${at + 1}`}.`);
     }
     if (pendingGuess) parts.push(`(My guess before your feedback: ${pendingGuess})`);
@@ -587,6 +587,18 @@ export async function startServer(
         if (agent) void agent.send(withGuess(m.answer ? answerPrompt(m.text) : m.text));
         else pushChat({ kind: "error", text: "Start a lesson first: type a topic at the top and press Start." });
         return;
+      case "plan_skip": {
+        const item = planStore.plan?.items[m.item - 1];
+        if (!item || !planStore.skip(m.item, m.skip)) return;
+        // the tutor reads it with the student's next message, before it teaches anything else
+        pendingNotes = pendingNotes.filter((n) => !n.startsWith(`[PLAN] item ${m.item} `));
+        pendingNotes.push(
+          m.skip
+            ? `[PLAN] item ${m.item} "${item.title}": I unticked it. Leave it out; don't teach or check it, and don't count it as a weak spot.`
+            : `[PLAN] item ${m.item} "${item.title}": I ticked it again. Teach it in its place in the plan.`,
+        );
+        return;
+      }
       case "choice": {
         const picked = hub.pickChoice(m.index);
         if (!picked) return;
