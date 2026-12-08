@@ -173,6 +173,9 @@ export function App() {
   const [deviceMode] = useState<DeviceMode>(() => readDeviceMode(localStorage, location.search));
   const [role, setRole] = useState<ScreenRole>("full");
   const [card, setCard] = useState<Card | null>(null);
+  /** The quick question's window, hidden for a moment to look at the board. */
+  const [askHidden, setAskHidden] = useState(false);
+  const asking = card?.choices && card.picked === undefined ? card : null;
   const [slidesOpen, setSlidesOpen] = useState(false);
   // the tablet's buttons sit on the side of the free hand: right for a left-handed writer (and clear of the pen styles)
   const [railSide, setRailSide] = useState(() => readPref(localStorage, "rivendell.railSide", ["left", "right"] as const, "right"));
@@ -320,6 +323,7 @@ export function App() {
           break;
         case "task_card":
           setCard(m.card);
+          setAskHidden(false);
           break;
         case "board":
           board.current
@@ -528,7 +532,7 @@ export function App() {
               {plan && (
                 <PlanPanel plan={plan} collapsed={planCollapsed} onToggle={togglePlan} live onSkip={(item, skip) => conn.current?.send({ t: "plan_skip", item, skip })} />
               )}
-              {card && <TaskCard card={card} brief={card.frameId !== null} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
+              {card && !card.choices && <TaskCard card={card} brief={card.frameId !== null} onPick={(index) => conn.current?.send({ t: "choice", index })} />}
             </>
           }
           hasTask={taskFrame !== null}
@@ -619,6 +623,21 @@ export function App() {
               }
             />
           )}
+          {role !== "board" &&
+            asking &&
+            (askHidden ? (
+              <button type="button" className="ask-pill" onClick={() => setAskHidden(false)}>
+                Quick question waiting – open
+              </button>
+            ) : (
+              // a quick question opens over the board and closes with the answer, instead of taking the chat's room
+              <div className="ask-pop" role="dialog" aria-label="Quick question">
+                <button type="button" className="ask-hide" onClick={() => setAskHidden(true)} title="Hide it to look at the board" aria-label="Hide">
+                  –
+                </button>
+                <TaskCard card={asking} onPick={(index) => conn.current?.send({ t: "choice", index })} />
+              </div>
+            ))}
           {role !== "board" && waitNode && (
             // the recall card while the tutor works floats on the board, top right, rather than squeezing the chat
             <div className="board-dock">{waitNode}</div>
