@@ -59,10 +59,17 @@ export function PlanPanel(props: {
               return (
                 <li key={i} className={it.done ? "done" : it.skip ? "skipped" : i === p.current ? "current" : ""}>
                   {canSkip ? (
-                    <label className="plan-check" title={it.skip ? "Tick it to put it back in the lesson" : "Untick it if you don't need this part: the tutor leaves it out"}>
-                      <input type="checkbox" checked={!it.skip} onChange={(e) => props.onSkip!(i + 1, !e.target.checked)} />
+                    // only the box itself switches the item: a tap or a scroll on the row's text never unticks it
+                    <span className="plan-check">
+                      <input
+                        type="checkbox"
+                        checked={!it.skip}
+                        onChange={(e) => props.onSkip!(i + 1, !e.target.checked)}
+                        title={it.skip ? "Tick it to put it back in the lesson" : "Untick it if you don't need this part: the tutor leaves it out"}
+                        aria-label={`${it.skip ? "Put back" : "Leave out"}: ${it.title}`}
+                      />
                       {body}
-                    </label>
+                    </span>
                   ) : (
                     <>
                       <span className="plan-mark" aria-hidden>
