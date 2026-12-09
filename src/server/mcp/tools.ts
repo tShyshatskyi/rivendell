@@ -495,13 +495,14 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     "materials_read",
     {
       description:
-        "Read the text of course materials: PDF pages (lecture slides, seminars, answer keys) or .md notes. Use this instead of the Read tool for PDFs. Read a few pages at a time to find what you need.",
+        "Read the text of course materials: PDF pages (lecture slides, seminars, answer keys) or .md notes and recording transcripts. Use this instead of the Read tool for PDFs. Read a few pages at a time to find what you need; a long .md file comes in parts of 40,000 characters (the text says which part of how many).",
       inputSchema: {
         file: z.string().describe("Path exactly as given by materials_list"),
         pages: z.string().optional().describe('PDF pages, e.g. "1-5" or "3,7-9" (max 15 per call). Default: from page 1'),
+        part: z.number().int().min(1).optional().describe("For a long .md file: which part of 40,000 characters (default 1)"),
       },
     },
-    ({ file, pages }) =>
+    ({ file, pages, part }) =>
       guarded(async () => {
         const c = hub.course;
         if (!c) throw new Error("No course materials are linked to this lesson.");
@@ -511,7 +512,12 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           return ok(`${file} (${r.numPages} pages)\n\n${r.text}`);
         }
         const text = await readFile(full, "utf8");
-        return ok(text.length > 40000 ? text.slice(0, 40000) + "\n…(truncated)" : text);
+        const PART = 40000;
+        const parts = Math.max(1, Math.ceil(text.length / PART));
+        if (parts === 1) return ok(text);
+        const n = Math.min(part ?? 1, parts);
+        const more = n < parts ? `\n…(part ${n} of ${parts}: read part ${n + 1} next)` : "";
+        return ok(`(part ${n} of ${parts})\n${text.slice((n - 1) * PART, n * PART)}${more}`);
       }),
   );
 

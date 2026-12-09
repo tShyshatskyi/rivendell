@@ -242,6 +242,13 @@ describe("materials tools", () => {
     const md = await call(client, "materials_read", { file: "Week 3/notes.md" });
     expect(md.isError).toBeFalsy();
     expect(md.content[0].text).toContain("IS slopes down.");
+    // a long transcript comes in parts, so its end isn't lost
+    writeFileSync(path.join(dir, "Week 3", "long.transcript.md"), "a".repeat(40000) + "THE END");
+    const p1 = await call(client, "materials_read", { file: "Week 3/long.transcript.md" });
+    expect(p1.content[0].text).toMatch(/part 1 of 2[\s\S]*read part 2 next/);
+    expect(p1.content[0].text).not.toContain("THE END");
+    const p2 = await call(client, "materials_read", { file: "Week 3/long.transcript.md", part: 2 });
+    expect(p2.content[0].text).toContain("THE END");
     const broken = await call(client, "materials_read", { file: "Week 3/Seminar5_answers.pdf" });
     expect(broken.isError).toBe(true); // "%PDF" is not a real PDF
 

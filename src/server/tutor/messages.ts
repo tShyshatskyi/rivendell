@@ -110,9 +110,9 @@ export function startPrompt(
         `their pictures and wording. The plan follows the lecture's order: the class's ideas, each with a worked example in the ` +
         `lecturer's setup, then practice that covers every task type in the brief's "Task types" (each solved at least once; ` +
         `name the practice items by type). Show the lecturer's key slides with board_slide where they help.`
-      : `Before plan_set, call materials_list and read (materials_read) the lecturer's slides and the seminar or practice sheet ` +
-        `for this topic, and look through the homework, quizzes and past tests or exams for problems on it: list every task type, ` +
-        `so I am ready for the test. Build the plan from them: the same content, in the lecture's order, and practice that covers ` +
+      : `Before plan_set, call materials_list and read (materials_read) the lecturer's slides, the seminar or practice sheet ` +
+        `and the recordings of the lectures and seminars on this topic (${RECORDINGS}), and look through the homework, quizzes and past tests or exams for problems on it: list every task type, ` +
+        `so I am ready for the test. ${TEXTBOOK_TASKS} Build the plan from them: the same content, in the lecture's order, and practice that covers ` +
         `every task type (each solved at least once; name the practice items by type). A part that is only in a textbook ` +
         `chapter and not in the slides or seminars gets "(beyond the course)" at the end of its title, so I can untick it. ` +
         `Show the lecturer's key slides with board_slide where they help.`) +
@@ -125,6 +125,15 @@ export function startPrompt(
 /** One class of the syllabus as the tutor gets it: its brief and files, and the course around it in one line per class. */
 export type ClassContext = { title: string; when?: string; brief?: string; stale?: string[]; sources: string[]; readings?: string[]; outline: string };
 
+/** A recording of a lecture or seminar: its transcript, collected from the course's videos. */
+const isRecording = (file: string) => /\.transcript\.md$/i.test(file);
+const RECORDINGS =
+  `the .transcript.md files: read each through, part by part; they show how the lecturer explained it, what students asked ` +
+  `and which problems were solved in class, with their numbers`;
+const TEXTBOOK_TASKS =
+  `Where the class has no seminar sheet or homework with problems, the end-of-chapter problems of its textbook pages ` +
+  `(its readings, or the textbook PDFs in its week's folder in materials_list) are a source of task types too: say so where you list them.`;
+
 export function classText(c: ClassContext): string {
   return [
     `This lesson is on the class "${c.title}"${c.when ? ` (${c.when})` : ""}. Teach what this class taught, the way it was taught: ` +
@@ -133,14 +142,20 @@ export function classText(c: ClassContext): string {
     c.brief
       ? `What the class covered (your brief from an earlier lesson on it):\n${c.brief}` +
         (c.stale?.length ? `\n\nThese files of the class are new or changed since the brief: ${c.stale.join("; ")}. Read them, then save the updated brief with class_save_brief.` : "") +
+        (c.sources.some(isRecording) && !/transcript|recording/i.test(c.brief)
+          ? `\n\nThe brief was made without the class's recordings. Before plan_set, read them through (${RECORDINGS}), then save the ` +
+            `brief again with what they add: how the lecturer explained each idea, and the problems solved in class as task types.`
+          : "") +
         (/task types/i.test(c.brief)
           ? ""
           : `\n\nThe brief has no "Task types" list yet. Before plan_set, go through the course's seminar sheets, homework, quizzes and past ` +
             `tests or exams (materials_list) for problems on this class's topics, then save the brief again with that list added.`)
-      : `This class has no brief yet. Read its lecture slides through (15 pages per call) and its seminar sheet, and look through the ` +
+      : `This class has no brief yet. Read its lecture slides through (15 pages per call), its seminar sheet, and the recordings of its ` +
+        `lectures and seminars (${RECORDINGS}), and look through the ` +
         `course's homework, quizzes and past tests or exams (materials_list) for problems on its topics; then save what it covered with ` +
         `class_save_brief before plan_set, so later lessons on it don't read everything again.`,
-    `Its files: ${c.sources.join("; ") || "none"}.` + (c.readings?.length ? ` Background reading (not the class's content): ${c.readings.join("; ")}.` : ""),
+    `Its files: ${c.sources.join("; ") || "none"}.` + (c.readings?.length ? ` Background reading (not the class's content): ${c.readings.join("; ")}.` : "") +
+      ` ${TEXTBOOK_TASKS}`,
     `The course, class by class (▶ = this one):\n${c.outline}`,
   ].join("\n\n");
 }

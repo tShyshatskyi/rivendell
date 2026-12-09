@@ -61,6 +61,15 @@ describe("a lesson on a class", () => {
     expect(p).toContain('no "Task types" list yet');
     expect(startPrompt("x", "ECON201", undefined, [], "standard", { ...cls, brief: cls.brief + " Task types: Q* and P* from demand and TC." })).not.toContain('no "Task types" list yet');
     expect(p).not.toContain("beyond the course");
+    expect(p).toContain("end-of-chapter problems");
+  });
+
+  it("reads the class's recordings when the brief was made without them", () => {
+    const withRec = { ...cls, sources: ["L2.pdf", "01 Video/(L) 21.09.2026 Lecture.transcript.md"] };
+    expect(startPrompt("x", "ECON201", undefined, [], "standard", withRec)).toContain("made without the class's recordings");
+    expect(startPrompt("x", "ECON201", undefined, [], "standard", { ...withRec, brief: "Source: lecture transcripts 21.09." })).not.toContain("made without");
+    expect(startPrompt("x", "ECON201", undefined, [], "standard", cls)).not.toContain("made without"); // no recordings at all
+    expect(startPrompt("x", "ECON201", undefined, [], "standard", { ...withRec, brief: undefined })).toContain("recordings of its lectures and seminars");
   });
 
   it("a topic lesson reads the slides first and marks textbook-only parts", () => {
