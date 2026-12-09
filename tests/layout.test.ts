@@ -41,8 +41,8 @@ describe("FrameLayout (top to bottom, sized by content)", () => {
     // the task frame keeps only a little room: the writing is in the work frame
     expect(t.h).toBeLessThan(40 + 60 + 40 + WRITE_SPACE);
     expect(l.taskBox(t.id)).toEqual({ x: t.x, y: t.y, w: Math.max(t.w, w.w), h: w.y + w.h - t.y });
-    // the notes go on in their own column, not below the task
-    expect(l.newFrame("explain", "Next").y).toBe(ex.y + ex.h + GAP);
+    // the next idea starts a new row: below the task and its work, so tasks never drift below later notes
+    expect(l.newFrame("explain", "Next").y).toBe(w.y + w.h + GAP);
   });
 
   it("keeps the work frame right under the statement as the tutor adds to the task, and the notes stay put", () => {

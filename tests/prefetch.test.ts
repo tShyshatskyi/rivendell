@@ -74,8 +74,8 @@ describe("FrameLayout import", () => {
     const c = main.get("p1-f2")!;
     expect(c.y).toBe(dy + prep.get("p1-f2")!.y);
     expect(main.workOf("p1-f2")).toBeTruthy(); // came along with its task
-    const b = main.get("p1-f1")!;
-    expect(main.newFrame("explain", "d").y).toBe(b.y + b.h + 200); // the notes go on below the notes, the task is beside them
+    const cw = main.workOf("p1-f2")!;
+    expect(main.newFrame("explain", "d").y).toBe(cw.y + cw.h + 200); // the next row starts below the task and its work
     expect(main.newFrame("explain", "e").id).toBe("f3"); // own ids keep counting, no clash with p1-
   });
 });

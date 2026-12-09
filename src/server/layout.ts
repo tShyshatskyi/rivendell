@@ -1,6 +1,6 @@
 // Decides where frames and their content go on the infinite board, so the agent never has to think in coordinates.
-// Two columns, each stacking top to bottom like a notebook. The notes (explanations) are one column on the left;
-// tasks go in a column on their right: the statement on top, the "Your work" frame (where the student writes) right
+// Two columns, read in rows: each idea's notes (explanations) on the left and its tasks on their right, and the next
+// idea's notes start below both, so going down the board goes idea by idea. Tasks: the statement on top, the "Your work" frame (where the student writes) right
 // under it, and the tutor's feedback on that work to its right. So the statement stays in sight while the student
 // writes, and the tutor adding to its frame never runs into the student's writing. Each frame is as big as what it
 // holds (a work frame gets room to write). When a frame grows, what is below it in its column moves down.
@@ -69,9 +69,12 @@ export class FrameLayout {
     this.prefix = opts.idPrefix ?? "";
   }
 
-  /** y where the next new frame of the notes column will go: below everything in it. */
+  /**
+   * y where the next new frame of the notes column will go: below everything on the board, tasks included. So each idea
+   * starts a new row: its explanation on the left and its tasks beside it, and tasks never drift below later notes.
+   */
   get nextFrameY(): number {
-    const bottom = Math.max(this.floor.notes, ...this.frames.filter((f) => !inSide(f)).map((f) => f.y + f.h));
+    const bottom = Math.max(this.floor.notes, this.floor.side, ...this.frames.map((f) => f.y + f.h));
     return bottom === -Infinity ? 0 : bottom + GAP;
   }
 

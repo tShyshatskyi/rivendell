@@ -196,7 +196,7 @@ describe("server", () => {
     const board = msgs.find((m) => m.t === "board") as unknown as { ops: { op: string; id?: string; x?: number; y?: number; frameId?: string }[] };
     const frame = board.ops.find((o) => o.op === "frame" && o.id === "p1-f1")!;
     expect(frame.x).toBe(0);
-    expect(frame.y).toBe(0); // the notes column: the task beside it doesn't push it down
+    expect(frame.y).toBeGreaterThan(0); // a new row: below the first task and its work frame
     expect(board.ops.at(-1)).toEqual({ op: "focus", frameId: "p1-f1" });
     expect(msgs.some((m) => m.t === "chat" && (m.event as { text?: string }).text?.startsWith("Now the multiplier."))).toBe(true);
     expect(msgs.find((m) => m.t === "task")).toMatchObject({ frameId: "p1-f2", answerLabel: "k =" });
