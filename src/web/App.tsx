@@ -316,7 +316,8 @@ export function App() {
           break;
         case "task_card":
           setCard(m.card);
-          setAskHidden(false);
+          // a new quick question waits behind a button until the student has read the explanation
+          setAskHidden(!!m.card?.choices && m.card.picked === undefined);
           if (m.card?.picked === undefined) setAskDone(false);
           break;
         case "board":
@@ -592,9 +593,11 @@ export function App() {
           {role !== "board" &&
             asking &&
             (askHidden ? (
-              <button type="button" className="ask-pill" onClick={() => setAskHidden(false)}>
-                Quick question waiting – open
-              </button>
+              status !== "busy" && (
+                <button type="button" className="ask-pill" onClick={() => setAskHidden(false)}>
+                  Quick question – open when ready
+                </button>
+              )
             ) : (
               // a quick question opens over the board and closes with the answer, instead of taking the chat's room
               <div className="ask-pop" role="dialog" aria-label="Quick question">

@@ -53,7 +53,7 @@ export function PlanPanel(props: {
                   <span className="plan-item-title">
                     <span className={`plan-kind ${it.kind}`}>{KIND_LABEL[it.kind] ?? it.kind}</span> {it.title}
                   </span>
-                  <span className="plan-min">{it.skip ? "skipped" : `${it.minutes}′`}</span>
+                  <span className="plan-min" title="Rough time for this part">{it.skip ? "skipped" : `~${it.minutes} min`}</span>
                 </>
               );
               return (

@@ -471,7 +471,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         hub.choiceKey = { answer, why: why.trim() };
         hub.setCard({ frameId: null, title: "Quick question", statement: question, choices: options });
         hub.choiceTurn = hub.turn;
-        return ok("question shown. Finish this reply (the explanation of this step, if you haven't written it yet), ask nothing else, and wait for the student's [CHOICE].");
+        return ok("question saved. The student opens it with a button after your reply ends, so finish this reply with the full explanation of this step (don't point to the question or say it is on the board), ask nothing else, and wait for the student's [CHOICE].");
       }),
   );
 

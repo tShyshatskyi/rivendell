@@ -12,7 +12,7 @@ export function registerPlanTools(server: McpServer, store: PlanStore): void {
     "plan_set",
     {
       description:
-        "Set the session plan the student sees above the chat: 3-8 items in teaching order whose minutes add up to the session length. Call it once you know where the student stands (after your 1-2 opening questions), and again to rebuild it when the lesson runs slower or faster (finished items stay ticked when you keep their titles).",
+        "Set the session plan the student sees above the chat, in teaching order: one item per idea to explain and a separate item for its practice (never one item that both explains and practises), up to 20 items. Minutes are rough estimates. Call it once you know where the student stands (after your 1-2 opening questions), and again to rebuild it when the lesson runs slower or faster (finished items stay ticked when you keep their titles).",
       inputSchema: {
         items: z
           .array(
@@ -23,7 +23,7 @@ export function registerPlanTools(server: McpServer, store: PlanStore): void {
             }),
           )
           .min(1)
-          .max(12),
+          .max(20),
       },
     },
     ({ items }) => {
