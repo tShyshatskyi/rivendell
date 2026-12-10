@@ -73,8 +73,11 @@ Multi-part tasks show their parts on a task card, with the current one marked.
 <td valign="top">
 
 **Knows your course**<br>
-Point it at a course folder (lecture slides, seminars, answer keys, syllabus). A course agent turns the syllabus into a
-topic list and keeps it up to date when new material appears. Answer keys are used to check you, never shown.
+Point it at a course folder (lecture slides, seminars, recordings of the lectures, homework, quizzes, answer keys,
+syllabus). A course agent turns the syllabus into the course's classes, week by week, and its topics, and keeps them
+up to date when new material appears. A lesson on a class teaches it the way it was taught, in the lecturer's
+symbols, and practises every kind of problem from its seminars, homework, quizzes and past tests. Answer keys are
+used to check you, never shown.
 
 </td>
 <td valign="top">
@@ -159,7 +162,7 @@ Then follow the [step-by-step guide](#step-by-step-guide).
 [4. A lesson](#4-a-lesson) ·
 [5. Checking your work](#5-checking-your-work) ·
 [6. Hints and other buttons](#6-hints-and-other-buttons) ·
-[7. Planned sessions](#7-planned-sessions) ·
+[7. How deep, planned sessions and the wrap-up](#7-how-deep-planned-sessions-and-the-wrap-up) ·
 [8. Slides on the board](#8-slides-on-the-board)
 
 **Later**<br>
@@ -195,7 +198,8 @@ Then follow the [step-by-step guide](#step-by-step-guide).
    pick the course's folder in the list next to the name. Press **Create**: the course page opens.
 2. Add topics at the bottom of the course page (*Add a topic, e.g. IS-LM model*). With materials linked, the course
    agent can build the whole topic list for you (step 3).
-3. Next to a topic, **Start lesson** starts a lesson on it.
+3. Next to a topic, **Start lesson** starts a lesson on it. With materials linked, the course page also lists the
+   course's **Classes** (one per week of the syllabus): **Go over this class** starts a lesson on that class (step 4).
 4. Tidy up whenever you like:
    - rename a course or topic with ✎;
    - remove a topic with ✕ (its practices stay);
@@ -217,17 +221,24 @@ The tutor teaches best from your own lecture slides and seminars.
        Seminars\Seminar 3 answers.pdf
    ```
 
-   KSE students: the `kse-moodle-sync` skill fills this folder from Moodle.
+   KSE students: the `kse-moodle-sync` skill fills this folder from Moodle, recordings of the lectures included
+   (as `.transcript.md` files).
 2. In **⚙ Settings → Library → Course materials folder**, enter that folder (e.g. `G:\My Drive\Study\KSE`) and press
    **Save**. The course folders show up at once.
 3. On a course page, in **Materials**, choose the course's folder and press **Link**. To pick another folder later,
    press **change** next to it.
-4. Press **Build topics from the materials**. The course agent reads the syllabus and lectures and makes the topic
-   list (1–3 minutes; you can keep studying meanwhile).
+4. Press **Build topics from the materials**. The course agent skims the syllabus and the week folders and makes the
+   list of classes and topics, with each class's files (1–3 minutes; you can keep studying meanwhile).
 5. When new files appear in the folder, the button turns into **Check for new materials** and says what changed.
    Press it, and new topics are marked **new**.
 
 Answer keys (*answers*, *solutions*) are only used to check you. The tutor never shows them.
+
+The first lesson on a class reads it properly: the slides, the recordings of its lectures and seminars, and the
+course's homework, quizzes and past tests. The tutor then saves a short brief of the class: what it covered, the
+lecturer's notation and examples, and the list of **task types** you can meet on it (with the textbook's
+end-of-chapter problems when the class has no seminar sheet). Later lessons on the class start from that brief, and
+every lesson practises each task type on it at least once.
 
 ### 4. A lesson
 
@@ -237,13 +248,16 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
   the board to make the chat wider.
 - **The board:** the tutor builds frames on it, top to bottom: *explain* frames (graphs, formulas, diagrams) and
   *task* frames for you to solve.
-- **The board has columns.** The tutor's frames are on the right. Each task comes with a **Your work** frame on its
-  left: that is where you write. The tutor's feedback on your work goes further left. So the tutor adding to its
-  frame never runs into your writing or moves it.
+- **The board goes in rows, one idea per row.** The explanation is on the left and its tasks on the right. Each
+  task's statement has a **Your work** frame right under it: that is where you write. The tutor's feedback on your
+  work goes to the right of it. The next idea starts below all of it, so scrolling down goes idea by idea, and the
+  tutor adding to its frames never runs into your writing.
 - **The task** stands at the top of its frame on the board, with its parts listed once under it. The task card above
   the chat shows its title and parts, with ▶ on the one you're on and ✓ on the ones done.
-- **Explanations come in steps,** like a teacher at the board: the tutor draws one part, tells you what to look at,
-  and waits. Press **Next** to go on, or ask. The board keeps every step, so you can look back.
+- **Explanations come in steps,** like a teacher at the board: the tutor draws one part, explains it in the chat
+  (what each curve stands for, what causes what, with a number off the picture) and waits. Press **Next** to go on, or
+  ask. A worked example goes one or two steps at a time, and a task only comes after its explanation, once you press
+  **Next**. The board keeps every step, so you can look back.
 - **The board stays where you put it.** The tutor scrolls to what it adds but never changes your zoom. New frames go
   below everything, your own writing included, and your work frame grows when you write near its bottom.
 - **Write on the board** with Excalidraw's tools: the pen (✏, or just start writing with a stylus), text, shapes,
@@ -256,21 +270,19 @@ Answer keys (*answers*, *solutions*) are only used to check you. The tutor never
   with the selection tool.
 - **Ask anything** in the chat, in English or Ukrainian. **A− / A+** above the chat makes the tutor's text smaller or
   bigger.
-- **Quick checks are choices:** the tutor never makes you type the answer to a quick question. It shows options on
-  the card; tap one.
-- **While you wait** for the tutor, a flashcard from your lessons appears: **Show answer**, then **Didn't know**,
-  **Hard** or **Knew it**. Some cards are quick checks with options: tap one and see right or wrong, with why. A card
-  stays until you answer or close it, even when the tutor replies.
+- **Quick questions are rare and are choices:** at most one per idea, and only one that makes you think (predict a
+  shift, say why, spot a mistake). It waits behind **Quick question – open when ready** until you've read the
+  explanation. Tap an option: the app shows at once whether it was right (✓ or ✗, the right option in green) and why,
+  then **Next** closes it.
 
 ### 5. Checking your work
 
 1. Solve the task in its frame, then press **Check**.
 2. Pick how sure you are (*Guessing*, *Unsure*, *Fairly sure* or *Certain*): it helps the tutor and your statistics.
-3. The tutor reads your handwriting and answers with a verdict: **✓ correct**, **◐ partly correct** or **✗ not yet**.
-   Like a teacher with a red pen, it marks your writing itself: it circles or strikes the wrong step, underlines what
-   to look at again and ticks what is right, numbering the mistakes. The marks land on your actual strokes, are thin
-   and see-through, and each label sits beside your line, not on it. Beside your work it notes each mistake, a hint, and **Revise: …**, what to
-   go over again. It also ticks the part off on the task card.
+3. The tutor reads your handwriting and answers in the chat with a verdict first: **✓ correct**, **◐ partly correct**
+   or **✗ not yet**, then which step went wrong and why. It never draws on your writing: beside your work it puts
+   numbered notes, green for what is right, red for each mistake, orange for a hint, and **Revise: …**, what to go over
+   again. It also ticks the part off on the task card. Then it waits: press **Next** for what comes after.
 4. When the task has a numeric answer, a box for it appears above the buttons (*final answer (optional)*). Type the
    number there: it is compared at once, before the full review arrives.
 
@@ -308,8 +320,10 @@ The top bar shows where you are (*course › topic*); away from the lesson, it t
 Every **Start lesson** opens one window:
 
 1. **How deep?** Pick a depth (below) and press **Continue**.
-2. The tutor makes the lesson's plan, and only the plan (10–20 seconds). The window shows **What you'll go through**:
-   warm-up, explanations, practice, wrap-up, each named by what it covers.
+2. The tutor makes the lesson's plan, and only the plan: under a minute, or a few minutes for the first lesson on a
+   class, while it reads the class's slides and recordings. The window shows **What you'll go through**: warm-up, then
+   for each idea an explanation, a worked example and its practice as separate items, and the wrap-up, each named by
+   what it covers, with a rough time (**~10 min**).
 3. **Untick what you don't need**: the tutor leaves it out. Press **Start**, and only then does the tutor begin, with
    one or two questions about what you already know.
 
@@ -326,10 +340,11 @@ The tutor takes as long as that depth needs and never quietly skips a part: if s
 1. **Several topics in one lesson:** on a course page press **Plan a session**, tick the topics and press **Start
    session**; the same window opens.
 2. **During the lesson** the plan stays above the chat; items are ticked off as you go, and the tutor rebuilds the plan
-   if it turns out wrong for you. You can still untick a part there (or tick it again to put it back).
-3. **The wrap-up** is short for you: 2–3 quick questions with options. The tutor writes the lesson's summary itself:
-   the ideas, the formulas, the graph to remember, a worked example, how far each topic got and your weak spots. You
-   find it on the lesson's page (step 9).
+   if it turns out wrong for you. You can still untick a part there with its box (or tick it again to put it back).
+3. **The wrap-up** is short for you. The tutor first makes sure every task type of the lesson was solved, then asks
+   1–2 quick questions with options. It writes the lesson's summary itself: the ideas, the formulas, the graph to
+   remember, a worked example, how far each topic got, your weak spots and any task type not practised. You find it on
+   the lesson's page (step 9).
 
 ### 8. Slides on the board
 
@@ -350,6 +365,9 @@ Every lesson is saved by itself: the board, the conversation and the plan.
 3. **Continue** (or **Continue this practice** in Review) picks up where you stopped: the same board,
    conversation and plan.
 4. **Start over** (in Review) begins a new lesson on the same topic, on a clean board.
+5. **Flashcards:** the tutor makes a few after each idea. Practise them apart from the lessons: **Cards · N** next to a
+   class or topic on the course page, or **All cards · N** above the topics. One card at a time, missed ones
+   first: **Show answer**, then **Didn't know**, **Hard** or **Knew it**; some cards are choices you tap.
 
 ### 10. Home: progress and the Ent
 
@@ -488,3 +506,7 @@ Live checks in a real browser (they use a temporary `RIVENDELL_HOME` and never t
 `scripts/e2e-lesson.ts` runs a whole lesson with the real tutor. Design notes live in
 [docs/superpowers/specs](docs/superpowers/specs), measurements in [docs/findings.md](docs/findings.md). The README
 screenshots come from `scripts/readme-shots.ts` (real app and tools, scripted tutor lines).
+
+## License
+
+[MIT](LICENSE). Use it, change it for your own courses, share it. Issues and pull requests are welcome.
