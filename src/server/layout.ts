@@ -78,6 +78,15 @@ export class FrameLayout {
     return bottom === -Infinity ? 0 : bottom + GAP;
   }
 
+  /**
+   * x of a task at y: the task column, or further right when a note beside it grew wider than the notes column (a wide
+   * table), so the task never covers it.
+   */
+  private taskX(y: number): number {
+    const beside = this.frames.filter((f) => !inSide(f) && f.y + f.h > y);
+    return Math.max(SIDE_X, ...beside.map((f) => f.x + f.w + GAP));
+  }
+
   /** y of the next task: beside the newest note (what it practises), but below the tasks before it. */
   private nextTaskY(): number {
     const bottom = Math.max(this.floor.side, ...this.frames.filter(inSide).map((f) => f.y + f.h));
@@ -100,7 +109,8 @@ export class FrameLayout {
 
   newFrame(kind: FrameKind, title: string): Frame {
     const task = kind === "task";
-    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: task ? SIDE_X : 0, y: task ? this.nextTaskY() : this.nextFrameY, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
+    const y = task ? this.nextTaskY() : this.nextFrameY;
+    const f: Frame = { id: `${this.prefix}f${++this.seq}`, kind, title, x: task ? this.taskX(y) : 0, y, w: 0, h: 0, cx: PAD, cy: PAD, rowH: 0, right: 0 };
     if (writes(kind)) f.room = kind === "task" ? TASK_ROOM : this.roomToWrite();
     this.fit(f);
     this.frames.push(f);

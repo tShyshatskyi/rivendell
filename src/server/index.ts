@@ -16,6 +16,7 @@ import { isDepth, PlanStore, planText, sessionRequestOk } from "./plan";
 import { CuratorJobs, loadCuratorPrompt, type CuratorAgent } from "./curator";
 import { diffMaterials, readSeen, snapshotMaterials } from "./materialsWatch";
 import { AgentSession, claudeAgentConfig } from "./agent/session";
+import { ExplainGuard } from "./tutor/explainGuard";
 import { answerPrompt, buildActionPrompt, loadSystemPrompt, resumePrompt, startPrompt, type ClassContext } from "./tutor/messages";
 import { materialUrl, SLIDE_H, SLIDE_W, withLayout } from "./mcp/tools";
 import { Screens } from "./screens";
@@ -203,6 +204,7 @@ export async function startServer(
   /** The current course's Ent (sent on lesson start and to every newly connected browser). */
   let entMsg: Extract<ServerMsg, { t: "ent" }> | null = null;
   let pendingNotes: string[] = [];
+  const explainGuard = new ExplainGuard();
   /** Adds context notes ([SHOWN] steps, [TIME]) to the next message for the tutor; each one starts a new turn. */
   const withNotes = (text: string) => {
     hub.turn++;
@@ -484,15 +486,30 @@ export async function startServer(
     a.on("models", (m: { available: ModelInfo[] }) => {
       if (m.available.length) writeTutorSettings(libraryRoot(), { knownModels: m.available });
     });
-    a.on("chat", (e: ChatEvent) => agent === a && pushChat(withSwitch(e)));
+    a.on("chat", (e: ChatEvent) => {
+      if (agent !== a) return;
+      explainGuard.see(e, hub.turn);
+      pushChat(withSwitch(e));
+    });
     a.on("status", (s: AgentStatus, d?: string) => {
       if (agent !== a) return;
       setStatus(s, d);
-      if (s === "ready") maybePrefetch();
+      if (s !== "ready") return;
+      // a turn that drew a picture but said almost nothing about it gets one nudge to explain it (the student
+      // saw "The graph is complete. Press Next" under a new graph, more than once)
+      const nudge = explainGuard.nudge(hub.turn, hub.taskTurn);
+      if (nudge) {
+        void a.send(withNotes(nudge));
+        explainGuard.nudged(hub.turn);
+        return;
+      }
+      maybePrefetch();
     });
     a.on("log", (l: string) => process.env.RIVENDELL_DEBUG && process.stderr.write(`[agent] ${l}`));
     try {
       await a.start();
+      // the lesson's first message is a turn of its own (a check of the last lesson's turn must not carry over)
+      hub.turn++;
       await a.send(first);
     } catch {
       /* status + chat error already emitted */
@@ -634,7 +651,7 @@ export async function startServer(
             right === null
               ? "(Judge this answer before anything else: start your reply with ✓ Correct or ✗ Not yet and say why in a sentence or two.)"
               : right
-                ? "(The app already showed the student ✓ Correct and your reason. Don't repeat it: go on with the lesson.)"
+                ? "(The app already showed the student ✓ Correct and your reason. Don't repeat the verdict: go on with the lesson's next step, explained in full in chat.)"
                 : `(The app already showed the student ✗ Not yet, the right option ${String.fromCharCode(65 + c!.correct!)}) and your reason. Start your reply with ✗ and, in 2-3 sentences, the thinking that leads to the wrong option and why it fails, on the picture if there is one. Then go on.)`;
           void agent.send(withNotes(`[CHOICE] ${picked}\n${note}`));
         }
@@ -706,7 +723,11 @@ export async function startServer(
         const prompt = buildActionPrompt(m.action, { frameId: m.frameId, confidence: m.confidence, answer: m.answer, quick, space, work: !!m.region });
         const label = { check: "Check my work", hint: "Hint", rephrase: "Explain differently", disagree: "I disagree", next: "Next" }[m.action];
         pushChat({ kind: "user", text: m.action === "check" ? `${label} (confidence ${m.confidence ?? "?"}/4)` : label });
-        if (agent) void agent.send(withNotes(prompt));
+        if (agent) {
+          const text = withNotes(prompt);
+          if (m.action === "check") explainGuard.expectVerdict(hub.turn);
+          void agent.send(text);
+        }
         return;
       }
     }

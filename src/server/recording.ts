@@ -12,6 +12,7 @@ export class RecordingHub extends BoardHub {
 
   constructor(idPrefix: string) {
     super({ idPrefix });
+    this.paced = false;
     this.onTask = (id) => {
       this.taskFrameId = id;
     };

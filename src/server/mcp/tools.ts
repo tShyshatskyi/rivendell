@@ -114,6 +114,40 @@ export function statementWithoutParts(statement: string, parts: readonly string[
     .replace(/[^.?!]$/, (c) => c + ".");
 }
 
+/**
+ * The parts as the student sees them, with nothing of the statement lost. The tutor sometimes writes the data in the
+ * statement's "(a) … (b) …" and gives the parts as short labels ("Differentiated Bertrand"): cutting the statement at
+ * "(a)" then dropped the demand functions from the board. Each label keeps its own piece of the statement beside it.
+ */
+export function partsWithStatement(statement: string | undefined, parts: readonly string[] | undefined): string[] | undefined {
+  if (!statement || !parts?.length) return parts ? [...parts] : undefined;
+  const marks = [...statement.matchAll(/(^|[\s:;,.])\(?([a-h])[).]\s/gi)];
+  // the statement's own parts, in letter order from (a)
+  const segs: string[] = [];
+  let at = -1;
+  for (const m of marks) {
+    const letter = m[2].toLowerCase().charCodeAt(0) - 97;
+    if (letter !== segs.length) continue;
+    if (at >= 0) segs[segs.length - 1] = statement.slice(at, m.index + m[1].length).trim();
+    segs.push("");
+    at = m.index + m[0].length;
+  }
+  if (!segs.length) return [...parts];
+  segs[segs.length - 1] = statement.slice(at).trim();
+  if (segs.length > parts.length) return [...parts];
+  const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}=+−-]+/gu, " ").trim();
+  const offset = parts.length - segs.length;
+  return parts.map((p, i) => {
+    const seg = segs[i - offset];
+    if (!seg) return p;
+    const np = norm(p);
+    const ns = norm(seg);
+    if (np.includes(ns)) return p;
+    if (ns.includes(np) || /^part\s*\(?[a-h]\)?$/i.test(p.trim())) return seg;
+    return `${p.trim().replace(/[.:]$/, "")}: ${seg}`;
+  });
+}
+
 const geometry = (f: Frame) => `${f.x},${f.y},${f.w},${f.h}`;
 const frameOpOf = (f: Frame): BoardOp => ({ op: "frame", id: f.id, kind: f.kind, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h });
 
@@ -142,7 +176,26 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
   const L = hub.layout;
 
   /** Resolve the target frame; with nothing on the board yet, open an explain frame. */
-  async function target(frameId?: string): Promise<Frame> {
+  /** Steps drawn into a worked example in this turn: the tutor once drew a whole worked example in one reply. */
+  let steps = { turn: -1, frame: "", n: 0 };
+  /** The frame to draw in; a drawing (step) in an explain frame marks this turn as one that explains. */
+  async function target(frameId?: string, step = false): Promise<Frame> {
+    const f = await pick(frameId);
+    if (f.kind === "explain" && hub.paced) {
+      hub.explainTurn = hub.turn;
+      if (step && /^worked example/i.test(f.title)) {
+        if (steps.turn !== hub.turn || steps.frame !== f.id) steps = { turn: hub.turn, frame: f.id, n: 0 };
+        if (steps.n >= 2) {
+          throw new Error(
+            "Not drawn: a worked example goes one or two steps per reply. Explain the steps you just drew in chat (why each is the next one, with its numbers) and stop; draw the next step when the student presses Next.",
+          );
+        }
+        steps.n++;
+      }
+    }
+    return f;
+  }
+  async function pick(frameId?: string): Promise<Frame> {
     if (frameId) {
       const f = L.get(frameId);
       if (!f) throw new Error(`Unknown frame "${frameId}". Use board_new_frame first.`);
@@ -201,17 +254,28 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     },
     ({ kind, title, answer, answerLabel, statement, parts }) =>
       guarded(async () => {
+        // the task waits for the next reply when this one explains: the student reads the explanation first (the
+        // tutor once drew a worked example and opened the task in the same reply, with one line in chat)
+        if (kind === "task" && hub.paced && hub.explainTurn === hub.turn) {
+          throw new Error(
+            "Not opened: this reply already explains something on the board. Finish it with that explanation in chat (what you drew, why, with its numbers) and stop; open the task in your next reply, when the student presses Next.",
+          );
+        }
         const f = L.newFrame(kind, title);
+        if (kind === "explain") hub.explainTurn = hub.turn;
         // a task comes with its work frame right under it: the student writes there, below the statement
         const work = kind === "task" ? L.workOf(f.id) : undefined;
         await send(work ? [frameOp(f), frameOp(work), { op: "focus", frameId: f.id, alsoShow: work.id }] : [frameOp(f), { op: "focus", frameId: f.id }]);
-        if (kind === "explain") hub.setCard(null);
+        // a new explanation clears the task card, but not a quick question the student hasn't answered yet
+        if (kind === "explain" && !(hub.card?.choices && hub.card.picked === undefined)) hub.setCard(null);
         if (kind === "task") {
+          hub.taskTurn = hub.turn;
           // the task's text stands at the top of its frame, where the student writes the answer
           const st = statement ? statementWithoutParts(statement, parts) : undefined;
-          const lines = [st, ...(parts ?? []).map((p, i) => `${String.fromCharCode(97 + i)}) ${p.trim()}`)].filter(Boolean).join("\n");
+          const shown = partsWithStatement(statement, parts);
+          const lines = [st, ...(shown ?? []).map((p, i) => `${String.fromCharCode(97 + i)}) ${p.trim()}`)].filter(Boolean).join("\n");
           if (lines) await writeText(f, lines, "m", "black");
-          hub.setCard({ frameId: f.id, title, statement: st, parts: parts?.map((text) => ({ text, done: false })) });
+          hub.setCard({ frameId: f.id, title, statement: st, parts: shown?.map((text) => ({ text, done: false })) });
           if (answer) hub.answers.set(f.id, { answer, label: answerLabel });
           hub.onTask?.(f.id, answer ? (answerLabel ?? "Final answer") : undefined);
         }
@@ -252,7 +316,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     },
     ({ frameId, nodes, edges, direction }) =>
       guarded(async () => {
-        const f = await target(frameId);
+        const f = await target(frameId, true);
         const code = shapesToMermaid(nodes, edges, direction);
         L.newRow(f.id);
         const pos = L.place(f.id, f.w - 80, 420);
@@ -269,7 +333,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     },
     ({ frameId, code }) =>
       guarded(async () => {
-        const f = await target(frameId);
+        const f = await target(frameId, true);
         L.newRow(f.id);
         const pos = L.place(f.id, f.w - 80, 420);
         await send([{ op: "mermaid", frameId: f.id, code, x: pos.x, y: pos.y }]);
@@ -320,7 +384,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
           throw new Error(`Not drawn: the graph would not show what its labels say.\n- ${problems.join("\n- ")}\n${shows}\nFix the spec and call board_plot again.`);
         }
         const { svg, width, height } = plotToSvg(spec);
-        const f = await target(frameId);
+        const f = await target(frameId, true);
         const pos = await addImage(f, svg, width, height);
         const text = `plot drawn. ${shows || "No crossings or labelled points."}\nUse exactly these numbers in what you say and in any table. Look at the image: is it the graph you meant?`;
         try {
@@ -346,7 +410,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ frameId, header, rows }) =>
       guarded(async () => {
         const { svg, width, height } = texToSvg(tableLatex(header, rows), true);
-        const f = await target(frameId);
+        const f = await target(frameId, true);
         const scale = 1.6;
         await addImage(f, svg, Math.round(width * scale), Math.round(height * scale));
         return ok("table drawn");
@@ -362,7 +426,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
     ({ frameId, latex, display }) =>
       guarded(async () => {
         const { svg, width, height } = texToSvg(latex, display ?? true);
-        const f = await target(frameId);
+        const f = await target(frameId, true);
         const scale = 1.6;
         await addImage(f, svg, Math.round(width * scale), Math.round(height * scale));
         return ok("formula drawn");
@@ -541,7 +605,7 @@ export function registerBoardTools(server: McpServer, hub: BoardHub): void {
         if (classify(file.split("/").pop() ?? file) === "answers") {
           throw new Error("That file is an answer key: use it only to check the student's work, never show it.");
         }
-        const f = await target(frameId);
+        const f = await target(frameId, true);
         L.newRow(f.id);
         const pos = L.place(f.id, SLIDE_W, SLIDE_H);
         await send([{ op: "pdf", frameId: f.id, id: randomUUID(), url: materialUrl(file), page, x: pos.x, y: pos.y, w: SLIDE_W, h: SLIDE_H }]);

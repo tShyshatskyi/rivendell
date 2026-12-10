@@ -336,6 +336,26 @@ export function plotFacts(spec: PlotSpec): { facts: string[]; problems: string[]
   const at = (c: (typeof cs)[number], x: number) => (x < c.lo - 1e-9 || x > c.hi + 1e-9 ? NaN : evalAt(c.f, x));
   const P = (x: number, y: number) => `(${fmt(x)}, ${fmt(y)})`;
 
+  // a curve given its own domain is meant to be seen there whole: say when part of it falls outside the y range
+  // (the lower half of a kinked MR once dropped below the axis, so its jump wasn't visible)
+  (spec.curves ?? []).forEach((c, i) => {
+    if (!c.domain) return;
+    const cur = cs[i];
+    const lo = Math.max(cur.lo, x0);
+    const hi = Math.min(cur.hi, x1);
+    if (!(hi > lo)) return;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let k = 0; k <= 200; k++) {
+      const y = at(cur, lo + ((hi - lo) * k) / 200);
+      if (!Number.isFinite(y)) continue;
+      min = Math.min(min, y);
+      max = Math.max(max, y);
+    }
+    const out = [min < y0 - tolY ? `down to y = ${fmt(min)}, below the y range` : "", max > y1 + tolY ? `up to y = ${fmt(max)}, above the y range` : ""].filter(Boolean);
+    if (out.length) facts.push(`${cur.name} goes ${out.join(" and ")}, so that part is not drawn: if it matters, widen yRange`);
+  });
+
   // where curves cross
   for (let i = 0; i < cs.length; i++) {
     for (let j = i + 1; j < cs.length; j++) {

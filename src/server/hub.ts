@@ -31,6 +31,15 @@ export class BoardHub {
   turn = 0;
   /** The turn in which the open quick question was asked. */
   choiceTurn = -1;
+  /** The turn in which the tutor last opened a task frame (a task's short intro needs no explanation). */
+  taskTurn = -1;
+  /** The turn in which the tutor last drew in an explain frame (a task then waits for the next turn). */
+  explainTurn = -1;
+  /**
+   * The live lesson paces explanation and practice: a task waits for the reply after an explanation, and a worked
+   * example goes one or two steps per reply. A prepared next step (prefetch) is one packet, so it is exempt.
+   */
+  paced = true;
   /** The task the PC shows (statement, parts, or a choice question). */
   card: TaskCard | null = null;
   onCard: ((c: TaskCard | null) => void) | null = null;
