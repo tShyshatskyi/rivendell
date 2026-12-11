@@ -48,6 +48,8 @@ export function TutorPanel(props: {
   stage: number;
   card: Card | null;
   onPick(i: number): void;
+  /** Closes the verdict of an answered quick question. */
+  onDone?(): void;
   /** A notice above the messages (the account's limit was reached), when there is one. */
   wait: ReactNode;
   onOpenChange?(open: boolean): void;
@@ -131,7 +133,7 @@ export function TutorPanel(props: {
       </header>
       {props.wait && <div className="tutor-panel-wait">{props.wait}</div>}
       <div className="tutor-panel-body" ref={bodyRef}>
-        {props.card && <TaskCard card={props.card} onPick={props.onPick} />}
+        {props.card && <TaskCard card={props.card} onPick={props.onPick} onDone={props.card.picked !== undefined ? props.onDone : undefined} />}
         {turn ? (
           <div className="tutor-panel-words">
             {turn.asked && <div className="tutor-panel-asked">You: {turn.asked}</div>}

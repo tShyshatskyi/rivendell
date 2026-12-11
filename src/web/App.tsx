@@ -170,8 +170,13 @@ export function App() {
   const [askHidden, setAskHidden] = useState(false);
   /** The student closed the verdict of the answered quick question. */
   const [askDone, setAskDone] = useState(false);
-  // the window stays after the click to show right or wrong, until the student presses Next
-  const asking = card?.choices && (card.picked === undefined || (card.correct !== undefined && !askDone)) ? card : null;
+  /**
+   * The answered quick question with its verdict. The tutor goes on as soon as the student picks, and its next frame
+   * replaces the card; the verdict stays on screen until the student presses Next.
+   */
+  const [answered, setAnswered] = useState<Card | null>(null);
+  const shownAnswer = answered && !askDone ? answered : null;
+  const asking = card?.choices && card.picked === undefined ? card : shownAnswer;
   const [slidesOpen, setSlidesOpen] = useState(false);
   // the tablet's buttons sit on the side of the free hand: right for a left-handed writer (and clear of the pen styles)
   const [railSide, setRailSide] = useState(() => readPref(localStorage, "rivendell.railSide", ["left", "right"] as const, "right"));
@@ -318,7 +323,10 @@ export function App() {
           setCard(m.card);
           // a new quick question waits behind a button until the student has read the explanation
           setAskHidden(!!m.card?.choices && m.card.picked === undefined);
-          if (m.card?.picked === undefined) setAskDone(false);
+          if (m.card?.choices && m.card.picked === undefined) {
+            setAskDone(false);
+            setAnswered(null);
+          } else if (m.card?.choices && m.card.correct !== undefined) setAnswered(m.card);
           break;
         case "board":
           board.current
@@ -572,8 +580,9 @@ export function App() {
               busy={status === "busy"}
               mood={mood}
               stage={ent.stage}
-              card={card}
+              card={card?.choices && card.picked === undefined ? card : (shownAnswer ?? card)}
               onPick={(index) => conn.current?.send({ t: "choice", index })}
+              onDone={() => setAskDone(true)}
               wait={limitNode}
               onOpenChange={setPanelOpen}
               onSend={(text) => conn.current?.send({ t: "user", text })}
