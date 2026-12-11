@@ -88,9 +88,27 @@ export type LessonSummary = {
   at: string;
 };
 
+/** The course topic a title names: the same title, or one that contains the other. -1 when none. */
+export function findTopic(topics: { title: string }[], title: string): number {
+  const key = title.trim().toLowerCase();
+  const i = topics.findIndex((t) => t.title.toLowerCase() === key);
+  return i >= 0 ? i : topics.findIndex((t) => t.title.toLowerCase().includes(key) || key.includes(t.title.toLowerCase()));
+}
+
+/**
+ * The titles that name no topic of a course that has topics. The tutor once reported a lesson by its own sub-parts
+ * ("GDP deflator vs CPI", "Stocks, flows…"), and each became a new topic of the course.
+ */
+export function unknownTopics(slug: string, titles: string[]): string[] {
+  const c = readCourse(slug);
+  if (!c || c.topics.length === 0) return [];
+  return titles.filter((t) => findTopic(c.topics, t) < 0);
+}
+
 /**
  * Save a lesson's summary with its session, and move its topics on: a topic's level only goes up (a weaker lesson
- * doesn't undo what was learned), its weak spots are the latest. A topic the course doesn't have yet is added.
+ * doesn't undo what was learned), its weak spots are the latest. A course with no topics yet gets the lesson's; a
+ * course that has topics gets none from a summary (a title it doesn't have is left out).
  */
 export function saveSummary(slug: string, id: string, summary: LessonSummary): CourseFile | null {
   const dir = sessionDir(slug, id);
@@ -99,10 +117,10 @@ export function saveSummary(slug: string, id: string, summary: LessonSummary): C
   mkdirSync(dir, { recursive: true });
   writeJson(path.join(dir, "summary.json"), summary);
   const topics = [...c.topics];
+  const open = topics.length === 0;
   for (const s of summary.topics) {
-    const key = s.title.trim().toLowerCase();
-    let i = topics.findIndex((t) => t.title.toLowerCase() === key);
-    if (i < 0) i = topics.findIndex((t) => t.title.toLowerCase().includes(key) || key.includes(t.title.toLowerCase()));
+    let i = findTopic(topics, s.title);
+    if (i < 0 && !open) continue;
     if (i < 0) {
       topics.push({ id: randomBytes(4).toString("hex"), title: s.title.trim().slice(0, 200), created: summary.at });
       i = topics.length - 1;

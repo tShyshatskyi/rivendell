@@ -2,7 +2,7 @@
 // session (the course page shows them) and they move the course's progress, which grows its Ent.
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { TOPIC_LEVELS, saveClassBrief, saveSummary, type LessonSummary } from "../courses";
+import { TOPIC_LEVELS, readCourse, saveClassBrief, saveSummary, unknownTopics, type LessonSummary } from "../courses";
 
 type Result = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -39,7 +39,7 @@ export function registerLessonTools(
         topics: z
           .array(
             z.object({
-              title: z.string().describe("The topic's title as in the course"),
+              title: z.string().describe("The topic's title exactly as in the course's topic list, never a part of it (parts go in weak or notes)"),
               level: z.enum(TOPIC_LEVELS as [string, ...string[]]),
               weak: z.array(z.string()).max(8).optional().describe("What still goes wrong, short, e.g. 'midpoint formula'"),
             }),
@@ -52,6 +52,19 @@ export function registerLessonTools(
     ({ notes, topics, notCovered }): Result => {
       const at = current();
       if (!at) return { isError: true, content: [{ type: "text", text: "No lesson is being recorded." }] };
+      const unknown = unknownTopics(at.slug, topics.map((t) => t.title));
+      if (unknown.length) {
+        const list = (readCourse(at.slug)?.topics ?? []).map((t) => `"${t.title}"`).slice(0, 40).join(", ");
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `Not saved: ${unknown.map((t) => `"${t}"`).join(", ")} ${unknown.length === 1 ? "is" : "are"} not a topic of this course. Report the lesson by the course's own topics (usually the one or two this lesson was on), each once, with the parts you taught folded into its level, weak and notes. The course's topics: ${list}.`,
+            },
+          ],
+        };
+      }
       const summary: LessonSummary = { notes, topics: topics as LessonSummary["topics"], ...(notCovered?.length ? { notCovered } : {}), at: new Date().toISOString() };
       const c = saveSummary(at.slug, at.id, summary);
       if (!c) return { isError: true, content: [{ type: "text", text: "Couldn't save the summary (the course is missing)." }] };

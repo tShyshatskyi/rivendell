@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SessionRecorder, addTopic, courseProgress, listLibrary, readCourse, readSession, saveSummary, stageFor, upsertCourse } from "../src/server/courses";
+import { SessionRecorder, addTopic, courseProgress, listLibrary, readCourse, readSession, saveSummary, stageFor, unknownTopics, upsertCourse } from "../src/server/courses";
 
 beforeEach(() => {
   process.env.RIVENDELL_HOME = mkdtempSync(path.join(tmpdir(), "rv-prog-"));
@@ -42,12 +42,31 @@ describe("how far a course is, and the Ent that grows with it", () => {
     expect(listLibrary()[0].stage).toBe(3);
   });
 
-  it("a topic the course doesn't have yet is added", () => {
+  it("a course with no topics yet gets the lesson's topic", () => {
     upsertCourse("micro", "Micro");
     const rec = new SessionRecorder("micro", "x");
     rec.flush();
     saveSummary("micro", rec.meta.id, { notes: "", topics: [{ title: "Price ceilings", level: "introduced" }], at: "2026-12-08T10:00:00Z" });
     expect(readCourse("micro")!.topics.map((t) => t.title)).toContain("Price ceilings");
+  });
+
+  it("a course that has topics never gets new ones from a summary: the lesson's parts are not topics", () => {
+    upsertCourse("macro", "Macro");
+    addTopic("macro", "GDP, nominal vs real, deflator and growth");
+    const rec = new SessionRecorder("macro", "GDP, nominal vs real, deflator and growth");
+    rec.flush();
+    expect(unknownTopics("macro", ["GDP deflator vs CPI", "GDP, nominal vs real, deflator and growth"])).toEqual(["GDP deflator vs CPI"]);
+    saveSummary("macro", rec.meta.id, {
+      notes: "",
+      topics: [
+        { title: "GDP deflator vs CPI", level: "practised" },
+        { title: "GDP, nominal vs real, deflator and growth", level: "practised" },
+      ],
+      at: "2026-12-11T10:00:00Z",
+    });
+    const c = readCourse("macro")!;
+    expect(c.topics.map((t) => t.title)).toEqual(["GDP, nominal vs real, deflator and growth"]);
+    expect(c.topics[0].level).toBe("practised");
   });
 });
 
