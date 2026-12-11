@@ -130,9 +130,32 @@ export function Chat(props: {
   const listRef = useRef<HTMLDivElement>(null);
   const busy = props.status === "busy" || props.status === "starting";
 
+  // The chat follows the newest text only while the student is at the end. Scrolled up to read, it stays put and
+  // offers "↓ New" instead (it used to jump to the end with every piece of the tutor's text).
+  const atEnd = useRef(true);
+  const [unseen, setUnseen] = useState(false);
+  const toEnd = () => {
+    const l = listRef.current;
+    if (!l) return;
+    l.scrollTop = l.scrollHeight;
+    atEnd.current = true;
+    setUnseen(false);
+  };
+  const mine = props.items.filter((it) => it.kind === "user").length;
+  const sent = useRef(mine);
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [props.items]);
+    // the student's own message always brings them to the end
+    if (mine > sent.current) atEnd.current = true;
+    sent.current = mine;
+    if (atEnd.current) toEnd();
+    else setUnseen(true);
+  }, [props.items]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onListScroll = () => {
+    const l = listRef.current;
+    if (!l) return;
+    atEnd.current = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+    if (atEnd.current) setUnseen(false);
+  };
 
   // group consecutive tool calls into one line
   type Row = Exclude<ChatItem, { kind: "tool" }> | { kind: "tools"; tools: Extract<ChatItem, { kind: "tool" }>[] };
@@ -151,7 +174,7 @@ export function Chat(props: {
       <div className="chat-tools">
         <TextSizeControl />
       </div>
-      <div className="chat-list" ref={listRef}>
+      <div className="chat-list" ref={listRef} onScroll={onListScroll}>
         {props.items.length === 0 && (
           <div className="chat-empty">
             {props.inLesson === false
@@ -193,6 +216,11 @@ export function Chat(props: {
         )}
         {busy && <div className="thinking">Tutor is thinking…</div>}
       </div>
+      {unseen && (
+        <button type="button" className="chat-new" onClick={toEnd} title="Go to the newest message">
+          ↓ New
+        </button>
+      )}
 
       {props.answerLabel && props.hasTask && (
         <div className="answer-box">
