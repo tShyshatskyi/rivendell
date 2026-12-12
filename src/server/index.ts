@@ -26,7 +26,7 @@ import { classify, listCourses, listMaterials, materialsRoot, resolveMaterial } 
 import { compareAnswers } from "./answer";
 import { CardDeck } from "./cards";
 import { touchEnt } from "./ent";
-import { BOARD_LIMIT, SessionRecorder, addTopic, classOutline, courseProgress, readCourseProgress, stageFor, withPractised, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
+import { BOARD_LIMIT, SessionRecorder, addTopic, courseGround, classOutline, courseProgress, readCourseProgress, stageFor, withPractised, coursesDir, isCourseSlug, isSessionId, listLibrary, listSessions, readCourse, readSession, removeTopic, listTrash, restoreCourse, renameCourse, renameTopic, setCourseOrder, trashCourse, upsertCourse } from "./courses";
 import { computeStats } from "./stats";
 import { BEAT_MS, Presence, type HandOver } from "./presence";
 import { currentLibrary, moveDeviceFiles, readPlace, useLibrary, writePlace } from "./place";
@@ -460,7 +460,8 @@ export async function startServer(
     const topicSources = (libCourse?.topics ?? [])
       .filter((t) => t.sources?.length && wanted.includes(t.title.toLowerCase()))
       .map((t) => ({ topic: t.title, sources: t.sources! }));
-    await launchTutor(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth, cls));
+    const ground = courseGround(slug, session?.topics ?? [newTopic], rec.meta.id);
+    await launchTutor(resumeText ?? startPrompt(newTopic, course?.name, session, topicSources, session?.depth ?? depth, cls, ground));
   }
 
   /** An error from the tutor; when it is the account's limit, it offers another signed-in Claude account. */

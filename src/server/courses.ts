@@ -403,6 +403,42 @@ export function listSessions(slug: string): SessionMeta[] {
     .sort((a, b) => b.started.localeCompare(a.started));
 }
 
+/** What a new lesson must not teach again: what earlier lessons covered, and the topics beside it in its class. */
+export type CourseGround = {
+  /** Earlier lessons of the course, newest first: their topic and the plan items they finished. */
+  taught: { topic: string; when: string; items: string[] }[];
+  /** The other topics of the classes this lesson's topics belong to, with how far the student got. */
+  siblings: { title: string; level?: TopicLevel }[];
+};
+
+/**
+ * The ground around a new lesson. A lesson on "Goods market" once taught the whole lecture, the multiplier and the
+ * paradox of thrift included, and the next lesson, on "Multiplier… paradox of thrift", planned all of it again.
+ */
+export function courseGround(slug: string, topics: string[], exceptSession?: string): CourseGround {
+  const c = readCourse(slug);
+  const want = topics.map((t) => t.toLowerCase());
+  const siblings: CourseGround["siblings"] = [];
+  for (const k of c?.classes ?? []) {
+    if (!k.topics.some((t) => want.includes(t.toLowerCase()))) continue;
+    for (const t of k.topics) {
+      if (want.includes(t.toLowerCase()) || siblings.some((s) => s.title === t)) continue;
+      const i = findTopic(c!.topics, t);
+      siblings.push({ title: t, level: i >= 0 ? c!.topics[i].level : undefined });
+    }
+  }
+  const taught: CourseGround["taught"] = [];
+  for (const m of listSessions(slug)) {
+    if (m.id === exceptSession || taught.length >= 8) continue;
+    const plan = readJson<LessonPlan>(path.join(coursesDir(), slug, "sessions", m.id, "plan.json"));
+    const items = (plan?.items ?? [])
+      .filter((it) => it.done && !it.skip && it.kind !== "warmup" && it.kind !== "wrapup")
+      .map((it) => it.title.slice(0, 140));
+    if (items.length) taught.push({ topic: m.topic, when: m.started.slice(0, 10), items });
+  }
+  return { taught, siblings };
+}
+
 export function listLibrary(): CourseSummary[] {
   let slugs: string[] = [];
   try {

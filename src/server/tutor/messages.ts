@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Depth, LessonAction, SessionRequest } from "../../shared/protocol";
+import type { CourseGround } from "../courses";
 
 export function buildActionPrompt(
   a: LessonAction,
@@ -83,6 +84,7 @@ export function startPrompt(
   topicSources: { topic: string; sources: string[] }[] = [],
   depth: Depth = session?.depth ?? "standard",
   cls?: ClassContext,
+  ground?: CourseGround,
 ): string {
   const how =
     `${DEPTH_TEXT[depth]} There is no time limit: take as long as this depth needs. Never quietly simplify or skip a part ` +
@@ -118,8 +120,34 @@ export function startPrompt(
         `Show the lecturer's key slides with board_slide where they help.`) +
     (!cls && topicSources.length
       ? `\n\nWhere each topic is in the materials (start there):\n` + topicSources.map((t) => `- ${t.topic}: ${t.sources.join("; ")}`).join("\n")
-      : "")
+      : "") +
+    groundText(ground, !cls)
   );
+}
+
+/** What earlier lessons taught and which topics beside this one are their own lessons: so the plan doesn't repeat them. */
+export function groundText(g: CourseGround | undefined, topicLesson: boolean): string {
+  if (!g) return "";
+  const parts: string[] = [];
+  if (topicLesson && g.siblings.length) {
+    parts.push(
+      `This topic is one part of its class. The class's other topics have lessons of their own:\n` +
+        g.siblings.map((s) => `- ${s.title} (${s.level ?? "not started"})`).join("\n") +
+        `\nTeach only this topic's part of the lecture. Leave what belongs to those topics out of the plan, even where the same ` +
+        `slides or seminar go on to it; use it only as the one line of context this topic needs.`,
+    );
+  }
+  if (g.taught.length) {
+    parts.push(
+      `Already taught in my earlier lessons of this course (finished plan items):\n` +
+        g.taught.map((t) => `- ${t.when}, "${t.topic}": ${t.items.join("; ")}`).join("\n") +
+        `\nDon't teach these again and don't give them their own plan items: what this lesson needs from them is a one-line ` +
+        `reminder in the warm-up or where it is used. If most of this topic was already taught, say so in your sentence ` +
+        `after plan_set, and plan only what is left: its parts not taught yet, its task types not practised yet, and harder ` +
+        `problems on the rest.`,
+    );
+  }
+  return parts.length ? `\n\n${parts.join("\n\n")}` : "";
 }
 
 /** One class of the syllabus as the tutor gets it: its brief and files, and the course around it in one line per class. */
